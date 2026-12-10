@@ -9,11 +9,21 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nekopass/nekopass/internal/ddns"
 	pb "github.com/nekopass/nekopass/internal/protocol"
 )
 
 const groupDDNSProtocolVersion int32 = 39
+
+func (s *Server) groupLockError(w http.ResponseWriter, err error) {
+	var dbErr *pgconn.PgError
+	if errors.As(err, &dbErr) && dbErr.Code == "55P03" {
+		fail(w, http.StatusConflict, "节点组正在同步 DDNS，请稍后重试")
+		return
+	}
+	s.dbError(w, err)
+}
 
 // groupDDNS returns credentials only through this administrator-only endpoint.
 func (s *Server) groupDDNS(w http.ResponseWriter, r *http.Request) {
@@ -128,11 +138,11 @@ func (s *Server) saveGroupDDNS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var exists int64
-	if err = tx.QueryRow(ctx, "SELECT id FROM node_groups WHERE id=$1 FOR UPDATE", id).Scan(&exists); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT id FROM node_groups WHERE id=$1 FOR UPDATE NOWAIT", id).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			fail(w, 404, "节点组不存在")
 		} else {
-			s.dbError(w, err)
+			s.groupLockError(w, err)
 		}
 		return
 	}

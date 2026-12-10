@@ -115,6 +115,24 @@ func TestGroupDDNSPersistenceAndSafeReconciliation(t *testing.T) {
 	securityStatus(t, f.request(f.user, path, "GET", nil), 403)
 	securityStatus(t, f.request(f.admin, path, "PUT", cfg), 200)
 	securityStatus(t, f.request(f.admin, path, "GET", nil), 200)
+	// A slow Cloudflare operation must not hold the global management lock.
+	lock, err := f.p.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback(ctx)
+	if _, err = lock.Exec(ctx, "SELECT id FROM node_groups WHERE id=$1 FOR UPDATE", group); err != nil {
+		t.Fatal(err)
+	}
+	securityStatus(t, f.request(f.admin, path, "PUT", cfg), 409)
+	nodeInput, _, err := loadNodeInput(ctx, f.p, nodes[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	securityStatus(t, f.request(f.admin, fmt.Sprintf("admin/nodes/%d", nodes[0]), "PUT", nodeInput), 200)
+	if err = lock.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	var duplicate int64
 	if err := f.p.QueryRow(ctx, "INSERT INTO node_groups(name) VALUES($1) RETURNING id", Secret()).Scan(&duplicate); err != nil {
 		t.Fatal(err)

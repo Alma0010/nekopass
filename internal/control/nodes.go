@@ -382,9 +382,13 @@ func (s *Server) saveNodePart(w http.ResponseWriter, r *http.Request, part strin
 		}
 	}
 	// Serialize membership edits with group DDNS reconciliation.
-	if _, e = tx.Exec(ctx, `SELECT id FROM node_groups WHERE id=ANY(COALESCE($2::bigint[],'{}'))
- OR id IN (SELECT group_id FROM node_group_members WHERE node_id=$1) ORDER BY id FOR UPDATE`, id, v.GroupIDs); e != nil {
-		s.dbError(w, e)
+	if _, e = tx.Exec(ctx, `SELECT g.id FROM node_groups g WHERE
+ (g.id=ANY(COALESCE($2::bigint[],'{}')) AND NOT EXISTS
+  (SELECT 1 FROM node_group_members m WHERE m.node_id=$1 AND m.group_id=g.id))
+ OR (g.id IN (SELECT group_id FROM node_group_members WHERE node_id=$1)
+  AND NOT(g.id=ANY(COALESCE($2::bigint[],'{}'))))
+ ORDER BY g.id FOR UPDATE NOWAIT`, id, v.GroupIDs); e != nil {
+		s.groupLockError(w, e)
 		return
 	}
 	if _, e = tx.Exec(ctx, "DELETE FROM node_group_members WHERE node_id=$1 AND NOT(group_id=ANY(COALESCE($2::bigint[],'{}')))", id, v.GroupIDs); e != nil {
@@ -392,7 +396,7 @@ func (s *Server) saveNodePart(w http.ResponseWriter, r *http.Request, part strin
 		return
 	}
 	for _, g := range v.GroupIDs {
-		if _, e = tx.Exec(ctx, "INSERT INTO node_group_members(group_id,node_id) VALUES($1,$2) ON CONFLICT DO NOTHING", g, id); e != nil {
+		if _, e = tx.Exec(ctx, "INSERT INTO node_group_members(group_id,node_id) SELECT $1,$2 WHERE NOT EXISTS(SELECT 1 FROM node_group_members WHERE group_id=$1 AND node_id=$2) ON CONFLICT DO NOTHING", g, id); e != nil {
 			s.dbError(w, e)
 			return
 		}
@@ -433,6 +437,11 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	if e = revokeOverlappingAPIKey(ctx, tx); e != nil {
 		s.dbError(w, e)
+		return
+	}
+	if _, e = tx.Exec(ctx, `SELECT g.id FROM node_groups g JOIN node_group_members m ON m.group_id=g.id
+ WHERE m.node_id=$1 ORDER BY g.id FOR UPDATE OF g NOWAIT`, id); e != nil {
+		s.groupLockError(w, e)
 		return
 	}
 	var enabled, online, synchronized, supported, hasLedger bool
@@ -584,6 +593,10 @@ func (s *Server) saveNodeGroup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if _, e = tx.Exec(ctx, "SELECT id FROM node_groups WHERE id=$1 FOR UPDATE NOWAIT", id); e != nil {
+		s.groupLockError(w, e)
+		return
+	}
 	tag, e := tx.Exec(ctx, "UPDATE node_groups SET name=$2,description=$3,enabled=$4,sort_order=$5,strategy=$6,health_interval_seconds=$7,health_failures=$8,health_successes=$9 WHERE id=$1", id, v.Name, v.Description, v.Enabled, v.SortOrder, v.Strategy, v.HealthIntervalSeconds, v.HealthFailures, v.HealthSuccesses)
 	if e != nil {
 		s.dbError(w, e)
@@ -630,6 +643,10 @@ func (s *Server) deleteNodeGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if _, e = tx.Exec(ctx, "SELECT id FROM node_groups WHERE id=$1 FOR UPDATE NOWAIT", id); e != nil {
+		s.groupLockError(w, e)
+		return
+	}
 	tag, e := tx.Exec(ctx, "DELETE FROM node_groups WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM plan_node_groups WHERE group_id=$1) AND NOT EXISTS(SELECT 1 FROM user_node_groups WHERE group_id=$1) AND NOT EXISTS(SELECT 1 FROM rules WHERE ingress_group_id=$1 OR egress_group_id=$1)", id)
 	if e != nil {
 		s.dbError(w, e)

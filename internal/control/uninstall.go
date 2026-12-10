@@ -115,6 +115,11 @@ func (s *StreamServer) ReportUninstall(ctx context.Context, r *pb.UninstallRepor
 }
 
 func completeNodeUninstall(ctx context.Context, tx pgx.Tx, node int64, actor *int64, hasLedger bool) error {
+	// The helper retries when a group reconciliation is in progress.
+	if _, err := tx.Exec(ctx, `SELECT g.id FROM node_groups g JOIN node_group_members m ON m.group_id=g.id
+ WHERE m.node_id=$1 ORDER BY g.id FOR UPDATE OF g NOWAIT`, node); err != nil {
+		return err
+	}
 	if hasLedger {
 		if err := archiveNodeAccounting(ctx, tx, node, actor); err != nil {
 			return err
