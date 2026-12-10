@@ -320,7 +320,7 @@ func (s *StreamServer) exchangeWithCredential(ctx context.Context, conn interfac
 	}
 	var interfaces []byte
 	e = tx.QueryRow(ctx, `SELECT id,enabled,listen_host,port_min,port_max,max_connections,dial_timeout_seconds,idle_timeout_seconds,probe_interval_seconds,disk_path,network_interfaces,tunnel_exit_enabled,tunnel_listen_host,tunnel_listen_port,tunnel_protocol,
- ($2 >= $3 AND EXISTS(SELECT 1 FROM node_group_members m JOIN node_groups g ON g.id=m.group_id AND g.enabled
+ ($2::integer >= $3::integer AND EXISTS(SELECT 1 FROM node_group_members m JOIN node_groups g ON g.id=m.group_id AND g.enabled
  JOIN node_group_ddns d ON d.group_id=g.id AND d.config->>'enabled'='true'
  WHERE m.node_id=nodes.id)) FROM nodes WHERE id=$1`, nodeID, r.ProtocolVersion, groupDDNSProtocolVersion).Scan(&out.Node.NodeId, &out.Node.Enabled, &out.Node.ListenHost, &out.Node.PortMin, &out.Node.PortMax, &out.Node.MaxConnections, &out.Node.DialTimeoutSeconds, &out.Node.IdleTimeoutSeconds, &out.Node.ProbeIntervalSeconds, &out.Node.DiskPath, &interfaces, &out.Node.TunnelExitEnabled, &out.Node.TunnelListenHost, &out.Node.TunnelListenPort, &out.Node.TunnelProtocol, &out.Node.ReportGroupPublicIp)
 	if e != nil {
