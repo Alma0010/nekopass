@@ -28,7 +28,7 @@ func groupRuleFixture(t *testing.T, count int) (*securityFixture, int64, []int64
 	}
 	t.Cleanup(func() {
 		f.p.Exec(ctx, "DELETE FROM rules WHERE user_id=$1", f.user)
-		for _, q := range []string{"DELETE FROM rule_events WHERE node_id=ANY($1)", "DELETE FROM usage_events WHERE node_id=ANY($1)", "DELETE FROM grants WHERE node_id=ANY($1)", "DELETE FROM rule_usage WHERE node_id=ANY($1)", "DELETE FROM nodes WHERE id=ANY($1)"} {
+		for _, q := range []string{"DELETE FROM rule_traffic_minute WHERE node_id=ANY($1)", "DELETE FROM grants WHERE node_id=ANY($1)", "DELETE FROM rule_usage WHERE node_id=ANY($1)", "DELETE FROM nodes WHERE id=ANY($1)"} {
 			f.p.Exec(ctx, q, nodes)
 		}
 	})
@@ -93,22 +93,22 @@ func TestRuleUsageBatchKeepsCumulativeTotals(t *testing.T) {
 		t.Fatal("accepted a negative rule counter")
 	}
 	for _, want := range []struct {
-		nodeID, ruleID, traffic, events int64
+		nodeID, ruleID, traffic int64
 	}{
-		{nodes[0], first, 120, 2},
-		{nodes[0], second, 70, 1},
-		{nodes[1], first, 40, 1},
-		{nodes[1], second, 0, 0},
+		{nodes[0], first, 120},
+		{nodes[0], second, 70},
+		{nodes[1], first, 40},
+		{nodes[1], second, 0},
 	} {
 		var total, sum, count int64
 		if err := f.p.QueryRow(ctx, "SELECT traffic FROM rule_usage WHERE node_id=$1 AND rule_id=$2", want.nodeID, want.ruleID).Scan(&total); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.p.QueryRow(ctx, "SELECT COALESCE(sum(traffic_bytes),0)::bigint,count(*) FROM rule_events WHERE node_id=$1 AND rule_id=$2 AND user_id=$3", want.nodeID, want.ruleID, f.user).Scan(&sum, &count); err != nil {
+		if err := f.p.QueryRow(ctx, "SELECT COALESCE(sum(traffic_bytes),0)::bigint,count(*) FROM rule_traffic_minute WHERE node_id=$1 AND rule_id=$2 AND user_id=$3", want.nodeID, want.ruleID, f.user).Scan(&sum, &count); err != nil {
 			t.Fatal(err)
 		}
-		if total != want.traffic || sum != want.traffic || count != want.events {
-			t.Fatalf("node %d rule %d: ledger=%d events=%d sum=%d, want traffic=%d events=%d", want.nodeID, want.ruleID, total, count, sum, want.traffic, want.events)
+		if total != want.traffic || sum != want.traffic || (count == 0) != (want.traffic == 0) {
+			t.Fatalf("node %d rule %d: ledger=%d buckets=%d sum=%d, want traffic=%d", want.nodeID, want.ruleID, total, count, sum, want.traffic)
 		}
 	}
 }

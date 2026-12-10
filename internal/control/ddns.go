@@ -92,6 +92,17 @@ func (s *Server) saveNodeDDNS(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if cfg.Enabled {
+		var conflict bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM node_group_ddns WHERE config->>'enabled'='true' AND lower(config->>'record_name')=$1)", cfg.RecordName).Scan(&conflict); err != nil {
+			s.dbError(w, err)
+			return
+		}
+		if conflict {
+			fail(w, 409, "此域名已被节点组 DDNS 使用，请先关闭原配置")
+			return
+		}
+	}
 	if cfg.Enabled && cfg.IPSource == ddns.IPSourceInterface && version < pb.DDNSInterfaceVersion {
 		fail(w, 409, "请先升级节点端，再使用通过网卡获取 IP")
 		return

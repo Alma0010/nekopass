@@ -381,6 +381,12 @@ func (s *Server) saveNodePart(w http.ResponseWriter, r *http.Request, part strin
 			}
 		}
 	}
+	// Serialize membership edits with group DDNS reconciliation.
+	if _, e = tx.Exec(ctx, `SELECT id FROM node_groups WHERE id=ANY(COALESCE($2::bigint[],'{}'))
+ OR id IN (SELECT group_id FROM node_group_members WHERE node_id=$1) ORDER BY id FOR UPDATE`, id, v.GroupIDs); e != nil {
+		s.dbError(w, e)
+		return
+	}
 	if _, e = tx.Exec(ctx, "DELETE FROM node_group_members WHERE node_id=$1 AND NOT(group_id=ANY(COALESCE($2::bigint[],'{}')))", id, v.GroupIDs); e != nil {
 		s.dbError(w, e)
 		return

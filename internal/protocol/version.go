@@ -1,7 +1,10 @@
 package protocol
 
 // CurrentVersion is the configuration capability version advertised by the agent.
-const CurrentVersion int32 = 36
+const CurrentVersion int32 = 39
+
+// Fork diagnostic fields differ from upstream; version 39 prevents wire collisions.
+const RuleDiagnosticVersion int32 = 39
 
 const IPRecoveryProfileVersion int32 = 36
 

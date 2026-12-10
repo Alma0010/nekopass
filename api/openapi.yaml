@@ -1056,6 +1056,21 @@ paths:
           schema: {type: integer, format: int64}
       responses:
         '200': {description: Array of time (timestamp) and bytes (int64); scope is current account or the explicit admin-managed user}
+  /rules/{id}/diagnose:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+    post:
+      summary: Ping the first saved target of an owned rule from its forwarding node
+      requestBody: {$ref: '#/components/requestBodies/RuleDiagnosticRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/RuleDiagnostic'}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
   /rule-nodes:
     get:
       summary: Authorized nodes for creating own rules (id, name, public_address, port_min, port_max, online, tunnel_protocol)
@@ -1216,6 +1231,47 @@ paths:
             schema: {$ref: '#/components/schemas/NodeGroupInput'}
       responses:
         '200': {description: Created resource ID}
+  /admin/node-groups/{id}/ddns:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    get:
+      summary: Administrator-only node group DDNS configuration and member status
+      responses:
+        '200': {description: Group configuration including token, and current observed and synchronized member addresses}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    put:
+      summary: Save group Cloudflare DDNS without changing member addresses
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: boolean}
+                provider: {type: string, enum: [cloudflare]}
+                record_name: {type: string}
+                token: {type: string, description: Cloudflare API token with DNS Edit permission}
+                zone_id: {type: string, description: 32 hex characters or blank to discover}
+                ipv4: {type: boolean}
+                ipv6: {type: boolean}
+                interval_seconds: {type: integer, minimum: 60, maximum: 86400}
+                ttl: {type: integer, description: '1 for automatic or 60–86400 seconds'}
+      responses:
+        '200': {description: Configuration generation}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {description: Domain already managed by another enabled DDNS configuration}
+  /admin/node-groups/{id}/ddns/run:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+    post:
+      summary: Schedule an immediate group DDNS check
+      responses:
+        '200': {description: Check queued}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {description: Group DDNS is not enabled}
   /admin/node-groups/{id}:
     parameters:
       - {$ref: '#/components/parameters/ID'}
@@ -1300,6 +1356,26 @@ paths:
       responses:
         '200': {description: Scoped result}
         '403': {$ref: '#/components/responses/Error'}
+  /admin/users/{userID}/rules/{id}/diagnose:
+    parameters:
+      - name: userID
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+    post:
+      summary: Admin-only rule diagnosis scoped to the managed user
+      requestBody: {$ref: '#/components/requestBodies/RuleDiagnosticRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/RuleDiagnostic'}
+        '400': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
   /admin/users/{userID}/rule-nodes:
     parameters:
       - name: userID
@@ -1377,6 +1453,15 @@ components:
   parameters:
     ID: {name: id, in: path, required: true, schema: {type: integer, format: int64}}
   responses:
+    RuleDiagnostic:
+      description: Ping transcript with IP addresses masked, or a diagnostic message
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [output]
+            properties:
+              output: {type: string}
     Error:
       description: JSON error
       content:
@@ -1386,6 +1471,11 @@ components:
             properties:
               error: {type: string}
   requestBodies:
+    RuleDiagnosticRequest:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false}
     Group:
       required: true
       content:

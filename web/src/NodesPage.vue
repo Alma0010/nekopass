@@ -13,6 +13,7 @@ import NodeProtocolsDialog from './NodeProtocolsDialog.vue'
 import NodeSecurityDialog from './NodeSecurityDialog.vue'
 import NodeConnectionFields from './NodeConnectionFields.vue'
 import NodeBatchCreateDialog from './NodeBatchCreateDialog.vue'
+import NodeGroupDDNSDialog from './NodeGroupDDNSDialog.vue'
 import TLSInboundsDialog from './TLSInboundsDialog.vue'
 import {newerVersion,planNodeUpdates,type UpdateSkip} from './node-updates'
 import type {NodeTransportInput,NodeSecurityInput} from './node-protocol'
@@ -20,6 +21,7 @@ import {nodeTLSDefaults as tlsDefaults,nodeTLSConfig as tlsConfig,applyNodeTrans
 const props=withDefaults(defineProps<{ nodes: Node[]; groups: NodeGroup[]; view?: 'nodes' | 'groups'; viewerId: number }>(), {view:'nodes'})
 const nodeScope=ref(new URLSearchParams(location.search).get('status')==='offline'?'offline':'')
 const nodeSearch=ref(''), nodeGroup=ref(0), selectedIDs=ref(new Set<number>())
+const groupDDNSId=ref(0)
 const nodeTable = ref<SortableTable>()
 function nodeStatus(node: Node) {
   if (node.uninstall_status?.state === 'queued') return '等待卸载'
@@ -382,7 +384,8 @@ function runBatch(action:string){
      </el-table-column>
     </el-table>
    </div>
-   <div v-else><el-table class="resource-table" :data="groups" empty-text="暂无节点组"><el-table-column prop="name" label="名称" min-width="170" /><el-table-column prop="description" label="说明" min-width="200" /><el-table-column label="节点数" width="100"><template #default="{ row }">{{ row.node_ids.length }}</template></el-table-column><el-table-column label="负载策略" min-width="150"><template #default="{row}">{{({least_connections:'加权最少连接',round_robin:'加权轮询',random:'加权随机'} as Record<string,string>)[row.strategy]||'加权最少连接'}}</template></el-table-column><el-table-column prop="plan_count" label="关联套餐" width="100" /><el-table-column prop="sort_order" label="显示顺序" width="100" /><el-table-column label="状态" width="76"><template #default="{ row }">{{ row.enabled ? '启用' : '停用' }}</template></el-table-column><el-table-column fixed="right" class-name="table-actions" label="操作" width="130"><template #default="{ row }"><el-button link type="primary" @click="editGroup(row)">编辑</el-button><el-button link type="danger" :disabled="row.plan_count > 0" @click="removeGroup(row.id)">删除</el-button></template></el-table-column></el-table></div></div></section>
+   <div v-else><el-table class="resource-table" :data="groups" empty-text="暂无节点组"><el-table-column prop="name" label="名称" min-width="170" /><el-table-column prop="description" label="说明" min-width="200" /><el-table-column label="节点数" width="100"><template #default="{ row }">{{ row.node_ids.length }}</template></el-table-column><el-table-column label="负载策略" min-width="150"><template #default="{row}">{{({least_connections:'加权最少连接',round_robin:'加权轮询',random:'加权随机'} as Record<string,string>)[row.strategy]||'加权最少连接'}}</template></el-table-column><el-table-column prop="plan_count" label="关联套餐" width="100" /><el-table-column prop="sort_order" label="显示顺序" width="100" /><el-table-column label="状态" width="76"><template #default="{ row }">{{ row.enabled ? '启用' : '停用' }}</template></el-table-column><el-table-column fixed="right" class-name="table-actions" label="操作" width="175"><template #default="{ row }"><el-button link type="primary" @click="editGroup(row)">编辑</el-button><el-button link type="primary" @click="groupDDNSId=row.id">DDNS</el-button><el-button link type="danger" :disabled="row.plan_count > 0" @click="removeGroup(row.id)">删除</el-button></template></el-table-column></el-table></div></div></section>
+ <NodeGroupDDNSDialog :group-id="groupDDNSId" @close="groupDDNSId=0" />
  <NodeBatchCreateDialog v-model="batchCreateOpen" :groups="groups" :make-defaults="defaults" @created="emit('refresh')" />
  <el-dialog v-model="removalResultOpen" title="节点批量卸载结果" width="650px" class="managed-form-dialog">
   <el-table :data="removalResults">

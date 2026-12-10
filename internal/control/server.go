@@ -33,6 +33,8 @@ import (
 )
 
 type Server struct {
+	diagnostics     ruleDiagnostics
+	groupDDNSWake   chan int64
 	telegramFactory func(string) telegram.API
 	telegramStatus  atomic.Pointer[telegramStatus]
 	panelProbe      atomic.Pointer[pb.Probe]
@@ -64,7 +66,7 @@ type loginBucket struct {
 type userKey struct{}
 
 func New(p *pgxpool.Pool) *Server {
-	s := &Server{Pool: p, query: store.New(p), loginBuckets: map[string]*loginBucket{}, loginWorkers: make(chan struct{}, 4)}
+	s := &Server{Pool: p, query: store.New(p), loginBuckets: map[string]*loginBucket{}, loginWorkers: make(chan struct{}, 4), groupDDNSWake: make(chan int64, 1024)}
 	if _, err := rand.Read(s.loginBucketKey[:]); err != nil {
 		panic(err)
 	}
@@ -203,6 +205,7 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("POST /api/v1/rules/batch", s.batchRules)
 	api.HandleFunc("POST /api/v1/rules/import", s.importRules)
 	api.HandleFunc("GET /api/v1/rules/stats", s.ruleStats)
+	api.HandleFunc("POST /api/v1/rules/{id}/diagnose", s.diagnoseRule)
 	api.HandleFunc("PUT /api/v1/nodes/{id}", s.saveNode)
 
 	api.HandleFunc("GET /api/v1/users", s.users)
@@ -239,6 +242,9 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("POST /api/v1/admin/nodes", s.saveNode)
 	api.HandleFunc("PUT /api/v1/admin/nodes/{id}", s.saveNode)
 	api.HandleFunc("DELETE /api/v1/admin/nodes/{id}", s.deleteNode)
+	api.HandleFunc("GET /api/v1/admin/node-groups/{id}/ddns", s.groupDDNS)
+	api.HandleFunc("PUT /api/v1/admin/node-groups/{id}/ddns", s.saveGroupDDNS)
+	api.HandleFunc("POST /api/v1/admin/node-groups/{id}/ddns/run", s.runGroupDDNSNow)
 	api.HandleFunc("GET /api/v1/admin/node-groups", s.nodeGroups)
 	api.HandleFunc("POST /api/v1/admin/node-groups", s.saveNodeGroup)
 	api.HandleFunc("PUT /api/v1/admin/node-groups/{id}", s.saveNodeGroup)
@@ -250,6 +256,7 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("POST /api/v1/admin/users/{userID}/rules/batch", s.managedUser(s.batchRules))
 	api.HandleFunc("POST /api/v1/admin/users/{userID}/rules/import", s.managedUser(s.importRules))
 	api.HandleFunc("GET /api/v1/admin/users/{userID}/rules/stats", s.managedUser(s.ruleStats))
+	api.HandleFunc("POST /api/v1/admin/users/{userID}/rules/{id}/diagnose", s.managedUser(s.diagnoseRule))
 	api.HandleFunc("GET /api/v1/admin/users/{userID}/rule-nodes", s.managedUser(s.ruleNodes))
 	api.HandleFunc("GET /api/v1/admin/users/{userID}/rule-node-groups", s.managedUser(s.ruleNodeGroups))
 	api.HandleFunc("GET /api/v1/admin/users/{userID}/rule-egress-groups", s.managedUser(s.ruleEgressGroups))

@@ -88,9 +88,10 @@ func (s *State) updateIfChanged(update func(*bolt.Tx) error) error {
 
 func (s *State) SaveConfig(c *pb.ControlMessage) error {
 	saved := c
-	if c.StateRestore != nil {
+	if c.StateRestore != nil || c.RuleDiagnostic != nil {
 		saved = proto.Clone(c).(*pb.ControlMessage)
 		saved.StateRestore = nil
+		saved.RuleDiagnostic = nil
 	}
 	data, err := proto.Marshal(saved)
 	if err != nil {

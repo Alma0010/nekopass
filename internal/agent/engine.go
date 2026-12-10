@@ -39,6 +39,9 @@ type Engine struct {
 	muxCarriers map[string]int
 	muxTotal    int
 
+	diagnosticRevision int64
+	diagnosticRunning  atomic.Bool
+
 	clientTCPBrutal  *clientTCPBrutal
 	brutalBudget     *brutal.Budget
 	mu               sync.Mutex
@@ -152,6 +155,7 @@ func (e *Engine) Apply(c *pb.ControlMessage) error {
 	if e.closed {
 		return errors.New("engine closed")
 	}
+	e.diagnosticRevision = 0
 	if err := validateMuxControl(c); err != nil {
 		return err
 	}
@@ -206,7 +210,7 @@ func (e *Engine) Apply(c *pb.ControlMessage) error {
 		e.maxConnections.Store(c.Node.MaxConnections)
 		e.configureIPRecovery(c.Node.IpRecovery)
 		e.configureDDNS(c.Node.Ddns)
-		e.configurePublicIP(c.Node.ReportPublicIp && (c.Node.Ddns == nil || !c.Node.Ddns.Enabled))
+		e.configurePublicIP(c.Node.ReportGroupPublicIp || (c.Node.ReportPublicIp && (c.Node.Ddns == nil || !c.Node.Ddns.Enabled)))
 	} else {
 		e.configureIPRecovery(nil)
 		e.configureDDNS(nil)
@@ -311,6 +315,7 @@ func (e *Engine) Apply(c *pb.ControlMessage) error {
 	errs = append(errs, e.configureTLSInbounds(c, restartListeners)...)
 	errs = append(errs, e.configureUDP(c)...)
 	e.syncError = strings.Join(errs, "; ")
+	e.diagnosticRevision = c.Revision
 	if len(errs) == 0 {
 		e.revision = c.Revision
 	}

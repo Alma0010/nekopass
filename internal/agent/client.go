@@ -70,10 +70,19 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, toke
 	if err != nil {
 		return err
 	}
+	diagnostics := make(chan *pb.RuleDiagnosticResult, 1)
+	var lastPublicIPChecked int64
 	for {
 		report, err := e.Report()
 		if err != nil {
 			return err
+		}
+		if report.PublicIp != nil && report.PublicIp.CheckedUnix <= lastPublicIPChecked {
+			report.PublicIp = nil
+		}
+		select {
+		case report.RuleDiagnostic = <-diagnostics:
+		default:
 		}
 		// Cancel an unresponsive stream rather than trusting TCP keepalive indefinitely.
 		watchdog := time.AfterFunc(8*time.Second, cancel)
@@ -89,6 +98,9 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, toke
 		if err = e.Apply(config); err != nil {
 			return err
 		}
+		if report.PublicIp != nil {
+			lastPublicIPChecked = report.PublicIp.CheckedUnix
+		}
 		if err = e.stageUninstall(config.UninstallTicket); err != nil {
 			return err
 		}
@@ -97,6 +109,9 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, toke
 				return err
 			}
 			return &controlRedirect{endpoint: config.ControlEndpoint}
+		}
+		if task := config.RuleDiagnostic; task != nil {
+			e.startRuleDiagnostic(ctx, task, server, diagnostics)
 		}
 		select {
 		case <-ctx.Done():
