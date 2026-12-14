@@ -3,7 +3,7 @@ import {reactive,ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import PageShell from '../PageShell.vue'
 import {usePage} from '../page'
-import {api} from '../api'
+import {api,type NodeGroup} from '../api'
 import NodeConnectionFields from '../NodeConnectionFields.vue'
 import NodeProtocolsDialog from '../NodeProtocolsDialog.vue'
 import NodeSecurityDialog from '../NodeSecurityDialog.vue'
@@ -12,10 +12,13 @@ type Choice={id:number;name:string;ingress_enabled:boolean}
 type Details={node_id:number;node_name:string;config:NodeProtocolsInput;ingress_nodes:Choice[]}
 const editID=Number(location.pathname.match(/^\/admin\/nodes\/([1-9]\d*)\/protocols$/)?.[1]||0)
 const details=ref<Details|null>(null),nodes=ref<Choice[]>([]),busy=ref(false),protocolDialog=ref(false),securityDialog=ref(false)
+const groups=ref<NodeGroup[]>([])
 const nodeForm=reactive(protocolDefaults())
 async function load(){
  if(!editID)throw Error('节点地址无效')
- details.value=await api<Details>(`admin/nodes/${editID}/protocols`)
+ const [detail,choices]=await Promise.all([api<Details>(`admin/nodes/${editID}/protocols`),api<NodeGroup[]>("admin/node-groups")])
+ details.value=detail
+ groups.value=choices
  Object.assign(nodeForm,details.value.config)
  nodeForm.tls=nodeTLSConfig(details.value.config.tls)
  nodeForm.allowed_ingress_ids=[...details.value.config.allowed_ingress_ids]
@@ -47,7 +50,7 @@ function securitySaved(config:NodeSecurityInput){applyNodeSecurity(nodeForm,conf
     </div>
     <div class="section-body settings-form">
 <el-form label-position="top" @submit.prevent="save">
- <NodeConnectionFields :form="nodeForm" :nodes="nodes" :nodeID="editID" @edit-transport="protocolDialog=true" @edit-security="securityDialog=true"/>
+ <NodeConnectionFields :groups="groups" :form="nodeForm" :nodes="nodes" :nodeID="editID" @edit-transport="protocolDialog=true" @edit-security="securityDialog=true"/>
 </el-form>
   <el-button type="primary" :loading="busy" @click="save">保存并下发</el-button>
   </div>

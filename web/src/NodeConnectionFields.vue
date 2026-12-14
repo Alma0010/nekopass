@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,toRefs,watch} from 'vue'
 import type {NodeProtocolsInput} from './node-protocol'
-const props=defineProps<{form:NodeProtocolsInput;nodes:{id:number;name:string;ingress_enabled:boolean}[];nodeID:number}>()
+const props=defineProps<{form:NodeProtocolsInput;groups:{id:number;name:string;enabled:boolean}[];nodes:{id:number;name:string;ingress_enabled:boolean}[];nodeID:number}>()
 const {form:nodeForm,nodes,nodeID}=toRefs(props)
 defineEmits<{'edit-transport':[];'edit-security':[]}>()
 const transportName=computed(()=>({raw_tcp:'raw(tcp)',h2:'h2',h3:'HTTP/3',raw_udp:'raw(udp)'}[nodeForm.value.tunnel_transport]||nodeForm.value.tunnel_transport))
@@ -47,11 +47,17 @@ watch(()=>nodeForm.value.tunnel_transport,transport=>{if(transport==='h3'){nodeF
     <span class="field-tip">0 使用监听端口；支持端口映射。</span>
    </el-form-item>
   </div>
-  <el-form-item label="允许哪些入口使用此出口">
+  <el-form-item label="允许使用此出口的入口组">
+   <el-select v-model="nodeForm.allowed_ingress_group_ids" multiple filterable collapse-tags collapse-tags-tooltip :max-collapse-tags="3" placeholder="选择入口组">
+    <el-option v-for="g in groups" :key="g.id" :label="g.enabled ? g.name : g.name+'（已停用）'" :value="g.id"/>
+   </el-select>
+   <span class="field-tip">组内入口随成员变动自动更新。停用的组和成员不生效。</span>
+  </el-form-item>
+  <el-form-item label="单独允许的入口节点">
    <el-select v-model="nodeForm.allowed_ingress_ids" multiple filterable placeholder="选择入口节点">
     <el-option v-for="n in nodes.filter(n=>n.id!==nodeID&&n.ingress_enabled)" :key="n.id" :label="n.name" :value="n.id"/>
    </el-select>
-   <span class="field-tip">用户还需要同时获得入口和出口所属节点组的套餐权限。</span>
+   <span class="field-tip">单独选择的入口移出组后仍可使用。用户的套餐须同时授权入口和出口。</span>
   </el-form-item>
   <el-form-item label="传输协议">
    <div class="admin-actions">

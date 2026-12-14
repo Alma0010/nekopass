@@ -1537,6 +1537,7 @@ components:
         tunnel_listen_port: {type: integer, minimum: 0, maximum: 65535}
         tunnel_public_host: {type: string}
         allowed_ingress_ids: {type: array, items: {type: integer, minimum: 1}}
+        allowed_ingress_group_ids: {type: array, uniqueItems: true, maxItems: 1000, items: {type: integer, format: int64, minimum: 1}, description: Group grants supplement individual ingress nodes. Omit to preserve or send an empty array to clear.}
         random: {$ref: '#/components/schemas/TunnelRandom'}
         tls: {$ref: '#/components/schemas/TunnelTLS'}
     NodeBasicInput:
@@ -1791,6 +1792,7 @@ components:
         tls: {$ref: '#/components/schemas/TunnelTLS'}
         tunnel_public_host: {type: string, description: Host reachable from linked ingress nodes; required when tunnel_exit_enabled}
         allowed_ingress_ids: {type: array, items: {type: integer, format: int64}, description: Ingress nodes allowed to use this exit}
+        allowed_ingress_group_ids: {type: array, uniqueItems: true, maxItems: 1000, items: {type: integer, format: int64, minimum: 1}, description: Group grants supplement individual ingress nodes. Omit to preserve or send an empty array to clear.}
         listen_host: {type: string, default: '0.0.0.0'}
         port_min: {type: integer, minimum: 1024, maximum: 65535, default: 1024}
         port_max: {type: integer, minimum: 1024, maximum: 65535, default: 65535}
