@@ -71,6 +71,17 @@ func validateRuleIngress(ctx context.Context, tx pgx.Tx, in RuleInput, ruleID, n
 		if !allowed {
 			return fmt.Errorf("入口节点 #%d 没有此出口节点组的可用出口或用户无权使用", node)
 		}
+	} else if in.IngressGroupID != 0 && in.EgressNodeID == node {
+		if !direct {
+			return errors.New("出口同时是组内入口，请先允许该节点直转")
+		}
+		var ok bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM nodes n JOIN user_nodes u ON u.node_id=n.id WHERE n.id=$1 AND n.tunnel_exit_enabled AND u.user_id=$2)", node, in.UserID).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("本机出口不可用或用户无权使用")
+		}
 	} else if in.EgressNodeID == 0 {
 		if !direct {
 			return fmt.Errorf("入口节点 #%d 不允许直转，请选择所有入口都可用的出口", node)
@@ -118,7 +129,7 @@ func allocateRulePort(ctx context.Context, tx pgx.Tx, in *RuleInput, id int64, n
 // Recheck after node/group edits, once links and membership have both been saved.
 func validateGroupRuleTopology(ctx context.Context, tx pgx.Tx) error {
 	var invalid bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM rules r JOIN rule_ingress_nodes ri ON ri.rule_id=r.id JOIN nodes n ON n.id=ri.node_id LEFT JOIN nodes en ON en.id=r.egress_node_id WHERE r.ingress_group_id IS NOT NULL AND ((r.tls_inbound_port IS NULL AND (r.listen_port NOT BETWEEN n.port_min AND n.port_max OR (r.protocol='tcp' AND n.tls_inbound_only))) OR (r.egress_node_id IS NULL AND r.egress_group_id IS NULL AND NOT n.allow_direct) OR (r.egress_node_id IS NOT NULL AND (n.id=en.id OR NOT en.tunnel_exit_enabled OR NOT EXISTS(SELECT 1 FROM node_tunnel_links l WHERE l.ingress_node_id=n.id AND l.egress_node_id=en.id) OR (r.protocol<>'udp' AND en.tunnel_protocol IN ('plain_udp','dtls_udp','random_udp')))) OR (r.tls_inbound_port IS NULL AND n.tunnel_exit_enabled AND n.tunnel_listen_port=r.listen_port AND (n.tunnel_protocol='tls_h3' OR CASE WHEN n.tunnel_protocol IN ('plain_udp','dtls_udp','random_udp') THEN 'udp' ELSE 'tcp' END=r.protocol))))`).Scan(&invalid)
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM rules r JOIN rule_ingress_nodes ri ON ri.rule_id=r.id JOIN nodes n ON n.id=ri.node_id LEFT JOIN nodes en ON en.id=r.egress_node_id WHERE r.ingress_group_id IS NOT NULL AND ((r.tls_inbound_port IS NULL AND (r.listen_port NOT BETWEEN n.port_min AND n.port_max OR (r.protocol='tcp' AND n.tls_inbound_only))) OR (r.egress_node_id IS NULL AND r.egress_group_id IS NULL AND NOT n.allow_direct) OR (r.egress_node_id IS NOT NULL AND (NOT en.tunnel_exit_enabled OR (n.id=en.id AND NOT n.allow_direct) OR (n.id<>en.id AND NOT EXISTS(SELECT 1 FROM node_tunnel_links l WHERE l.ingress_node_id=n.id AND l.egress_node_id=en.id)) OR (r.protocol<>'udp' AND en.tunnel_protocol IN ('plain_udp','dtls_udp','random_udp')))) OR (r.tls_inbound_port IS NULL AND n.tunnel_exit_enabled AND n.tunnel_listen_port=r.listen_port AND (n.tunnel_protocol='tls_h3' OR CASE WHEN n.tunnel_protocol IN ('plain_udp','dtls_udp','random_udp') THEN 'udp' ELSE 'tcp' END=r.protocol))))`).Scan(&invalid)
 	if err != nil {
 		return err
 	}

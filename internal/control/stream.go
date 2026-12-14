@@ -357,19 +357,20 @@ func (s *StreamServer) exchangeWithCredential(ctx context.Context, conn interfac
 	if e != nil {
 		return nil, e
 	}
+	localExits := make(map[int64]bool)
 	rows, e = tx.Query(ctx, `SELECT r.id,r.user_id,nn.listen_host,r.listen_port,r.target_host,r.target_port,r.enabled,r.targets,r.balance,
  COALESCE(LEAST(NULLIF(r.speed_mbps*125000,0),NULLIF(u.rule_speed_bps,0)),0),
  COALESCE(LEAST(NULLIF(r.ip_limit,0),NULLIF(u.rule_ip_limit,0)),0),
-	 COALESCE(LEAST(NULLIF(r.connection_limit,0),NULLIF(u.rule_connection_limit,0)),0),r.proxy_accept,r.proxy_send,r.proxy_trusted_cidrs,COALESCE(r.egress_node_id,0),COALESCE(en.tunnel_public_host,''),COALESCE(en.tunnel_listen_port,0),COALESCE(l.token,''),COALESCE(en.tunnel_protocol,''),u.quota_epoch,r.protocol,COALESCE(rt.tls_inbound_id,0),r.sni_names,r.tls_alpn,r.origin_tls,COALESCE(r.egress_group_id,0),(r.ingress_group_id IS NOT NULL),COALESCE(en.protocol_version,0) FROM rules r JOIN rule_ingress_nodes ri ON ri.rule_id=r.id JOIN nodes nn ON nn.id=ri.node_id LEFT JOIN rule_tls_inbounds rt ON rt.rule_id=r.id AND rt.node_id=ri.node_id JOIN user_entitlements u ON u.id=r.user_id JOIN user_nodes n ON n.user_id=r.user_id AND n.node_id=ri.node_id LEFT JOIN nodes en ON en.id=r.egress_node_id AND en.enabled AND en.tunnel_exit_enabled LEFT JOIN node_tunnel_links l ON l.ingress_node_id=ri.node_id AND l.egress_node_id=r.egress_node_id WHERE ri.node_id=$1 AND nn.ingress_enabled AND (r.ingress_group_id IS NULL OR EXISTS(SELECT 1 FROM user_node_groups ug JOIN node_groups ng ON ng.id=ug.group_id AND ng.enabled WHERE ug.user_id=r.user_id AND ug.group_id=r.ingress_group_id)) ORDER BY r.id`, nodeID)
+	 COALESCE(LEAST(NULLIF(r.connection_limit,0),NULLIF(u.rule_connection_limit,0)),0),r.proxy_accept,r.proxy_send,r.proxy_trusted_cidrs,COALESCE(r.egress_node_id,0),COALESCE(en.tunnel_public_host,''),COALESCE(en.tunnel_listen_port,0),COALESCE(l.token,''),COALESCE(en.tunnel_protocol,''),u.quota_epoch,r.protocol,COALESCE(rt.tls_inbound_id,0),r.sni_names,r.tls_alpn,r.origin_tls,COALESCE(r.egress_group_id,0),(r.ingress_group_id IS NOT NULL),COALESCE(en.protocol_version,0),nn.allow_direct AND nn.tunnel_exit_enabled FROM rules r JOIN rule_ingress_nodes ri ON ri.rule_id=r.id JOIN nodes nn ON nn.id=ri.node_id LEFT JOIN rule_tls_inbounds rt ON rt.rule_id=r.id AND rt.node_id=ri.node_id JOIN user_entitlements u ON u.id=r.user_id JOIN user_nodes n ON n.user_id=r.user_id AND n.node_id=ri.node_id LEFT JOIN nodes en ON en.id=r.egress_node_id AND en.enabled AND en.tunnel_exit_enabled LEFT JOIN node_tunnel_links l ON l.ingress_node_id=ri.node_id AND l.egress_node_id=r.egress_node_id WHERE ri.node_id=$1 AND nn.ingress_enabled AND (r.ingress_group_id IS NULL OR EXISTS(SELECT 1 FROM user_node_groups ug JOIN node_groups ng ON ng.id=ug.group_id AND ng.enabled WHERE ug.user_id=r.user_id AND ug.group_id=r.ingress_group_id)) ORDER BY r.id`, nodeID)
 	if e != nil {
 		return nil, e
 	}
 	for rows.Next() {
 		v := &pb.Rule{}
 		var targets, trusted, sni, alpn, origin []byte
-		var groupIngress bool
+		var groupIngress, localAllowed bool
 		var egressVersion int
-		if e = rows.Scan(&v.Id, &v.UserId, &v.ListenHost, &v.ListenPort, &v.TargetHost, &v.TargetPort, &v.Enabled, &targets, &v.Balance, &v.SpeedBps, &v.IpLimit, &v.ConnectionLimit, &v.ProxyAccept, &v.ProxySend, &trusted, &v.EgressNodeId, &v.TunnelHost, &v.TunnelPort, &v.TunnelToken, &v.TunnelProtocol, &v.QuotaEpoch, &v.Protocol, &v.TlsInboundId, &sni, &alpn, &origin, &v.EgressGroupId, &groupIngress, &egressVersion); e != nil {
+		if e = rows.Scan(&v.Id, &v.UserId, &v.ListenHost, &v.ListenPort, &v.TargetHost, &v.TargetPort, &v.Enabled, &targets, &v.Balance, &v.SpeedBps, &v.IpLimit, &v.ConnectionLimit, &v.ProxyAccept, &v.ProxySend, &trusted, &v.EgressNodeId, &v.TunnelHost, &v.TunnelPort, &v.TunnelToken, &v.TunnelProtocol, &v.QuotaEpoch, &v.Protocol, &v.TlsInboundId, &sni, &alpn, &origin, &v.EgressGroupId, &groupIngress, &egressVersion, &localAllowed); e != nil {
 			rows.Close()
 			return nil, e
 		}
@@ -393,6 +394,13 @@ func (s *StreamServer) exchangeWithCredential(ctx context.Context, conn interfac
 			return nil, e
 		}
 		v.OriginTls = &pb.OriginTLSConfig{Enabled: originConfig.Enabled, ServerName: originConfig.ServerName, RootCa: originConfig.RootCA, Alpn: originConfig.ALPN}
+		// A group member serving as its own exit dials locally. Keep its
+		// selected exit rate, but never issue a tunnel to itself.
+		if groupIngress && v.EgressNodeId == nodeID {
+			v.Enabled = v.Enabled && localAllowed
+			localExits[v.Id] = true
+			v.EgressNodeId, v.TunnelHost, v.TunnelPort, v.TunnelToken, v.TunnelProtocol = 0, "", 0, "", ""
+		}
 		if groupIngress && v.EgressNodeId != 0 && egressVersion < 25 {
 			v.Enabled = false
 		}
@@ -563,7 +571,7 @@ func (s *StreamServer) exchangeWithCredential(ctx context.Context, conn interfac
 		out.EgressRules = nil
 		out.TunnelLinks = nil
 	}
-	if e = appendMeteringControl(ctx, tx, nodeID, r.ProtocolVersion, out); e != nil {
+	if e = appendMeteringControl(ctx, tx, nodeID, r.ProtocolVersion, out, localExits); e != nil {
 		return nil, e
 	}
 	if e = appendIPRecoveryControl(ctx, tx, nodeID, out); e != nil {

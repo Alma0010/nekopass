@@ -177,7 +177,7 @@ func (s *Server) diagnoseRule(w http.ResponseWriter, r *http.Request) {
  r.enabled AND n.enabled AND n.ingress_enabled AND u.enabled AND (u.expires_at IS NULL OR u.expires_at>now())
    AND EXISTS(SELECT 1 FROM user_nodes WHERE user_id=r.user_id AND node_id=n.id)
    AND (r.ingress_group_id IS NULL OR EXISTS(SELECT 1 FROM user_node_groups ug JOIN node_groups g ON g.id=ug.group_id AND g.enabled WHERE ug.user_id=r.user_id AND ug.group_id=r.ingress_group_id)),
- r.egress_group_id IS NOT NULL OR r.egress_node_id IS NOT NULL,r.ingress_group_id IS NOT NULL,n.name
+ r.egress_group_id IS NOT NULL OR COALESCE(r.egress_node_id<>ri.node_id,false),r.ingress_group_id IS NOT NULL,n.name
  FROM rules r JOIN rule_ingress_nodes ri ON ri.rule_id=r.id JOIN nodes n ON n.id=ri.node_id JOIN user_entitlements u ON u.id=r.user_id
  WHERE r.id=$1 AND r.user_id=$2
  ORDER BY (n.enabled AND n.ingress_enabled AND EXISTS(SELECT 1 FROM user_nodes WHERE user_id=r.user_id AND node_id=n.id)) DESC,

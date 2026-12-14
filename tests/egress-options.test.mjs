@@ -31,3 +31,13 @@ test('both group bindings survive a native backup and imports stay one rule',()=
  const compatible=JSON.parse(encodeNyanpassRules(restored).trim())
  assert.deepEqual(compatible,{dest:['example.com:443'],listen_port:24005,name:'both groups'})
 })
+
+test('a fixed exit in the ingress group requires direct permission and every remote grant',()=>{
+ const local={...nodes[2],allow_direct:true}
+ for(const entries of [[local,nodes[0]],[nodes[0],local]]){
+  assert.deepEqual(commonEgressChoices(nodes,groups,entries,'tcp').map(o=>o.value),['node:11'])
+ }
+ for(const entries of [[local],[nodes[0],{...local,allow_direct:false}],[nodes[0],nodes[1],local]]){
+  assert.equal(commonEgressChoices(nodes,groups,entries,'tcp').some(o=>o.value==='node:11'),false)
+ }
+})

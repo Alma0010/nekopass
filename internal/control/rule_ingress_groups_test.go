@@ -405,3 +405,45 @@ func TestIngressAndEgressGroupsKeepEachEntrysOwnRoutes(t *testing.T) {
 		t.Fatal("disabled ingress member still receives rule")
 	}
 }
+
+func TestGroupMemberAsFixedExit(t *testing.T) {
+	f, group, ids := groupRuleFixture(t, 2)
+	entry, exit := ids[0], ids[1]
+	ctx := context.Background()
+	path := fmt.Sprintf("admin/nodes/%d/protocols", exit)
+	cfg := NodeProtocolsInput{IngressEnabled: true, TunnelExitEnabled: true, TunnelProtocol: "plain_tcp", TunnelListenHost: "0.0.0.0", TunnelListenPort: 32133, TunnelPublicHost: "127.0.0.1", AllowedIngressGroupIDs: []int64{group}}
+	save := func(code int) { t.Helper(); securityStatus(t, f.request(f.admin, path, "PUT", cfg), code) }
+	save(200)
+	in := groupInput(group)
+	in.EgressNodeID = exit
+	securityStatus(t, f.request(f.user, "rules", "POST", in), 400)
+	cfg.AllowDirect = true
+	save(200)
+	if _, err := f.p.Exec(ctx, "UPDATE nodes SET egress_rate=5000 WHERE id=$1", exit); err != nil {
+		t.Fatal(err)
+	}
+	id := ruleResultID(t, f, in)
+	cfg.AllowDirect = false
+	save(409)
+	stream := &StreamServer{Server: f.s}
+	for _, node := range ids {
+		out, err := stream.exchange(ctx, f.p, node, &pb.AgentMessage{ProtocolVersion: 39, InstanceId: Secret()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(out.Rules) != 1 {
+			t.Fatalf("node %d: missing rule", node)
+		}
+		r := out.Rules[0]
+		if r.Id != id || !r.Enabled || r.TrafficRate != 15000 {
+			t.Fatalf("node %d enabled=%t rate=%d", node, r.Enabled, r.TrafficRate)
+		}
+		if node == entry {
+			if r.EgressNodeId != exit || r.TunnelToken == "" {
+				t.Fatal("missing remote tunnel")
+			}
+		} else if r.EgressNodeId != 0 || r.TunnelToken != "" || r.TunnelPort != 0 || r.TunnelHost != "" || r.TunnelProtocol != "" || len(out.EgressRules) != 1 || out.EgressRules[0].IngressNodeId != entry {
+			t.Fatal("unexpected self tunnel or missing remote authorization")
+		}
+	}
+}

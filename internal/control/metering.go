@@ -9,7 +9,7 @@ import (
 	pb "github.com/nekopass/nekopass/internal/protocol"
 )
 
-func appendMeteringControl(ctx context.Context, tx pgx.Tx, node int64, version int32, out *pb.ControlMessage) error {
+func appendMeteringControl(ctx context.Context, tx pgx.Tx, node int64, version int32, out *pb.ControlMessage, localExits map[int64]bool) error {
 	type rates struct{ ingress, egress int64 }
 	nodes := []int64{node}
 	for _, r := range out.Rules {
@@ -75,6 +75,9 @@ func appendMeteringControl(ctx context.Context, tx pgx.Tx, node int64, version i
 	for _, r := range out.Rules {
 		r.MeteringConfigured = true
 		r.TrafficRate = values[node].ingress
+		if localExits[r.Id] {
+			r.TrafficRate += values[node].egress
+		}
 		if r.EgressNodeId != 0 {
 			if _, ok := values[r.EgressNodeId]; !ok {
 				r.Enabled = false
