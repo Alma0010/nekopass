@@ -75,6 +75,9 @@ func TestControlHeartbeatTimeoutReleasesNode(t *testing.T) {
 		exchange(owner)
 	}
 	duplicate := connect()
+	if err := duplicate.Send(report); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := duplicate.Recv(); status.Code(err) != codes.AlreadyExists {
 		t.Fatalf("live owner was not protected: %v", err)
 	}

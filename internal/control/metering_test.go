@@ -47,7 +47,7 @@ func TestWeightedUsageSeparatesQuotaAndRawAndKeepsFreeRules(t *testing.T) {
 	}
 	directRule, paidRule, groupRule := makeRule(0, 0), makeRule(paid, 0), makeRule(0, group)
 	stream := &StreamServer{Server: f.s}
-	report := &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, InstanceId: Secret(), RequestUsers: []int64{f.user}}
+	report := &pb.AgentMessage{ProtocolVersion: pb.IncrementalUsageVersion - 1, InstanceId: Secret(), RequestUsers: []int64{f.user}}
 	config, err := stream.exchange(ctx, f.p, entry, report)
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestWeightedUsageSeparatesQuotaAndRawAndKeepsFreeRules(t *testing.T) {
 	f.p.Exec(ctx, "UPDATE users SET quota_bytes=-1 WHERE id=$1", f.user)
 	f.p.Exec(ctx, "UPDATE nodes SET ingress_rate=12500 WHERE id=$1", entry)
 	f.p.Exec(ctx, "UPDATE nodes SET egress_rate=7500 WHERE id=$1", paid)
-	report.ProtocolVersion = pb.CurrentVersion
+	report.ProtocolVersion = pb.IncrementalUsageVersion - 1
 	config, err = stream.exchange(ctx, f.p, entry, report)
 	if err != nil {
 		t.Fatal(err)

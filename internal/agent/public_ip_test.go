@@ -3,7 +3,7 @@ package agent
 import (
 	"io"
 	"net/http"
-	"path/filepath"
+
 	"strings"
 	"testing"
 	"time"
@@ -17,15 +17,8 @@ type ipRoundTrip func(*http.Request) (*http.Response, error)
 func (fn ipRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
 
 func TestGroupDDNSPublicIPWorksWithIndividualDDNS(t *testing.T) {
-	state, err := OpenState(filepath.Join(t.TempDir(), "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer state.Close()
-	engine, err := NewEngine(state, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var err error
+	engine := NewEngine(0)
 	defer engine.Close()
 	v6Started := make(chan struct{})
 	engine.ddnsClient = func() *ddns.Client {

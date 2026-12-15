@@ -25,7 +25,7 @@ func (s *Server) saveAutoRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	tx, err := s.ruleTx(ctx)
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		s.dbError(w, err)
 		return
@@ -101,12 +101,12 @@ ORDER BY u.auto_renew_next_attempt,u.id LIMIT 100`, now)
 	return failures
 }
 func (s *Server) renewOneSubscription(ctx context.Context, uid int64, now time.Time) error {
-	tx, err := s.ruleTx(ctx)
+	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	sub, err := subscriptionForUpdate(ctx, tx, uid)
+	sub, err := lockSubscription(ctx, tx, uid, true)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -190,5 +190,5 @@ FROM users u JOIN user_entitlements e ON e.id=u.id WHERE u.id=$1`, uid).Scan(&en
 	if _, err = tx.Exec(ctx, "UPDATE users SET auto_renew_status='renewed',auto_renew_error='',auto_renew_last_attempt=$2,auto_renew_last_success=$2,auto_renew_next_attempt=subscription_expires_at WHERE id=$1", uid, now); err != nil {
 		return err
 	}
-	return finishRules(ctx, tx)
+	return tx.Commit(ctx)
 }

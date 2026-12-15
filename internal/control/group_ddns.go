@@ -44,7 +44,6 @@ func (s *Server) groupDDNS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := ddns.DefaultConfig()
-	cfg.UseForIngress, cfg.UseForEgress = false, false
 	var raw, status []byte
 	var generation int64
 	var received *time.Time
@@ -116,7 +115,6 @@ func (s *Server) saveGroupDDNS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := ddns.DefaultConfig()
-	cfg.UseForIngress, cfg.UseForEgress = false, false
 	if !decode(w, r, &cfg) {
 		return
 	}
@@ -129,7 +127,6 @@ func (s *Server) saveGroupDDNS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A group hostname must never be installed as each member's tunnel or public address.
-	cfg.UseForIngress, cfg.UseForEgress = false, false
 	ctx := r.Context()
 	tx, err := s.ruleTx(ctx)
 	if err != nil {

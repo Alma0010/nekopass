@@ -427,7 +427,7 @@ func TestGroupMemberAsFixedExit(t *testing.T) {
 	save(409)
 	stream := &StreamServer{Server: f.s}
 	for _, node := range ids {
-		out, err := stream.exchange(ctx, f.p, node, &pb.AgentMessage{ProtocolVersion: 39, InstanceId: Secret()})
+		out, err := stream.exchange(ctx, f.p, node, &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, InstanceId: Secret()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -435,7 +435,7 @@ func TestGroupMemberAsFixedExit(t *testing.T) {
 			t.Fatalf("node %d: missing rule", node)
 		}
 		r := out.Rules[0]
-		if r.Id != id || !r.Enabled || r.TrafficRate != 15000 {
+		if r.Id != id || !r.Enabled || r.BillingRouteId == 0 || r.TrafficRate != 15000 {
 			t.Fatalf("node %d enabled=%t rate=%d", node, r.Enabled, r.TrafficRate)
 		}
 		if node == entry {

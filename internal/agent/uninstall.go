@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,12 @@ func (e *Engine) SetUninstallDirectory(directory, unit string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", unit).Run() == nil {
+		machine, err := os.ReadFile("/etc/machine-id")
+		if err != nil || len(strings.TrimSpace(string(machine))) != 32 {
+			return
+		}
+		sum := sha256.Sum256([]byte("nekopass-uninstall:" + unit + ":" + strings.TrimSpace(string(machine))))
+		e.uninstallInstance = hex.EncodeToString(sum[:])
 		e.uninstallDirectory = directory
 	}
 }

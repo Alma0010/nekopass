@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { copyText } from '../clipboard'
-import { computed,onUnmounted,reactive,ref,watch } from 'vue'
+import { computed,onUnmounted,ref,watch } from 'vue'
 import { ElMessage,ElMessageBox } from 'element-plus'
 import PageShell from '../PageShell.vue'
 import {usePage} from '../page'
@@ -10,8 +10,8 @@ import {withFeatureDefaults,type SiteFeatures} from '../features'
 type SMTP={host:string;port:number;security:string;username:string;password:string;from:string;from_name:string}
 type TelegramSettings={enabled:boolean;token:string;admin_ids:number[];notification_chat_ids:number[];statistics_days:number}
 type Settings={features:SiteFeatures;telegram:TelegramSettings;registration_email_verification:boolean;force_invite:boolean;terms_url:string;privacy_url:string;registration_enabled:boolean;captcha_mode:string;smtp:SMTP;referral_enabled:boolean;referral_mode:string;referral_rate:string;site_name:string;panel_url:string;agent_host:string;agent_port:number;agent_transport:string;installer_url:string;release_base_url:string;agent_version:string;install_token_minutes:number;proxy_trusted_cidrs:string[];proxy_nyanpass_compat:boolean;target_deny_cidrs:string[]}
-const form=reactive<Settings>({features:withFeatureDefaults(),telegram:{enabled:false,token:'',admin_ids:[],notification_chat_ids:[],statistics_days:7},registration_email_verification:true,force_invite:false,terms_url:'',privacy_url:'',registration_enabled:false,captcha_mode:'image',smtp:{host:'',port:587,security:'starttls',username:'',password:'',from:'',from_name:''},referral_enabled:false,referral_mode:'first',referral_rate:'15',site_name:'Nekopass',panel_url:'',agent_host:'',agent_port:9443,agent_transport:'tls',installer_url:'https://github.com/Alma0010/nekopass/releases/latest/download/install-agent.sh',release_base_url:'https://github.com/Alma0010/nekopass/releases/download',agent_version:'latest',install_token_minutes:30,proxy_trusted_cidrs:[],proxy_nyanpass_compat:false,target_deny_cidrs:[]})
-watch(()=>form.referral_enabled,value=>{if(!value)form.force_invite=false})
+const form=ref<Settings|null>(null),settingsLoading=ref(false),settingsError=ref('')
+watch(()=>form.value?.referral_enabled,value=>{if(form.value&&!value)form.value.force_invite=false})
 const proxyTrustText=ref(''),targetDenyText=ref(''),telegramAdmins=ref(''),telegramChats=ref('')
 const telegramStatus=ref<{state:string;username?:string;error?:string}|null>(null)
 const telegramStates:Record<string,string>={disabled:'已关闭',not_configured:'未配置',starting:'正在连接',connected:'已连接',error:'连接异常'}
@@ -49,12 +49,35 @@ const listener=ref<{address:string;mode:string}|null>(null)
 const hasKey=ref(false),customKey=ref(''),shownKey=ref(''),keyDialog=ref(false)
 type TelegramTest={sent:number;failed:number;results:{chat_id:number;current_chat_id?:number;chat_type?:string;sent:boolean;error?:string}[]}
 const telegramTest=ref<TelegramTest|null>(null)
-async function sendTelegramTest(){await run(async()=>{telegramTest.value=null;telegramTest.value=await api<TelegramTest>('admin/settings/telegram/test','POST',{telegram:{...form.telegram,admin_ids:telegramIDs(telegramAdmins.value,true),notification_chat_ids:telegramIDs(telegramChats.value,false)}});const result=telegramTest.value;if(result.failed)ElMessage.warning(`测试完成：成功 ${result.sent} 个，失败 ${result.failed} 个`);else ElMessage.success(`测试消息已发送至 ${result.sent} 个目标`)})}
+async function sendTelegramTest(){const settings=form.value;if(!settings)return;await run(async()=>{telegramTest.value=null;telegramTest.value=await api<TelegramTest>('admin/settings/telegram/test','POST',{telegram:{...settings.telegram,admin_ids:telegramIDs(telegramAdmins.value,true),notification_chat_ids:telegramIDs(telegramChats.value,false)}});const result=telegramTest.value;if(result.failed)ElMessage.warning(`测试完成：成功 ${result.sent} 个，失败 ${result.failed} 个`);else ElMessage.success(`测试消息已发送至 ${result.sent} 个目标`)})}
 async function refreshTelegram(){const data=await api<{telegram_status:NonNullable<typeof telegramStatus.value>}>('admin/settings');telegramStatus.value=data.telegram_status}
-async function loadSettings(){const data=await api<{settings:Settings;api_key_configured:boolean;agent_listener:{address:string;mode:string}|null;telegram_status:{state:string;username?:string;error?:string}}>('admin/settings');Object.assign(form,data.settings,{features:withFeatureDefaults(data.settings.features)});proxyTrustText.value=(form.proxy_trusted_cidrs||[]).join('\n');targetDenyText.value=(form.target_deny_cidrs||[]).join('\n');hasKey.value=data.api_key_configured;listener.value=data.agent_listener;telegramAdmins.value=(form.telegram.admin_ids||[]).join('\n');telegramChats.value=(form.telegram.notification_chat_ids||[]).join('\n');telegramStatus.value=data.telegram_status}
-const {me,loading,error,busy,run}=usePage(async()=>{await loadSettings();await pollPanelUpdate()},{admin:true})
-function currentAddress(){form.panel_url=location.origin;form.agent_host=location.hostname.replace(/^\[|\]$/g,'')}
-async function save(){await run(async()=>{await api('admin/settings','PUT',{...form,telegram:{...form.telegram,admin_ids:telegramIDs(telegramAdmins.value,true),notification_chat_ids:telegramIDs(telegramChats.value,false)},proxy_trusted_cidrs:cidrs(proxyTrustText.value),target_deny_cidrs:cidrs(targetDenyText.value)});await loadSettings();await loadSite();ElMessage.success('系统设置已保存')})}
+async function loadSettings(){
+ if(settingsLoading.value)return
+ settingsLoading.value=true
+ settingsError.value=''
+ form.value=null
+ try{
+  const data=await api<{settings:Settings;api_key_configured:boolean;agent_listener:{address:string;mode:string}|null;telegram_status:{state:string;username?:string;error?:string}}>('admin/settings')
+  const settings=data.settings
+  if(!settings?.smtp||!settings.telegram)throw new Error('系统设置响应不完整')
+  proxyTrustText.value=(settings.proxy_trusted_cidrs||[]).join('\n')
+  targetDenyText.value=(settings.target_deny_cidrs||[]).join('\n')
+  telegramAdmins.value=(settings.telegram.admin_ids||[]).join('\n')
+  telegramChats.value=(settings.telegram.notification_chat_ids||[]).join('\n')
+  hasKey.value=data.api_key_configured
+  listener.value=data.agent_listener
+  telegramStatus.value=data.telegram_status
+  form.value={...settings,features:withFeatureDefaults(settings.features)}
+ }catch(e){settingsError.value=(e as Error).message}
+ finally{settingsLoading.value=false}
+}
+const {me,loading,error,busy,run}=usePage(async()=>{await loadSettings();void pollPanelUpdate()},{admin:true})
+function currentAddress(){if(!form.value)return;form.value.panel_url=location.origin;form.value.agent_host=location.hostname.replace(/^\[|\]$/g,'')}
+async function save(){
+ const settings=form.value
+ if(!settings||settingsLoading.value||busy.value)return
+ await run(async()=>{await api('admin/settings','PUT',{...settings,telegram:{...settings.telegram,admin_ids:telegramIDs(telegramAdmins.value,true),notification_chat_ids:telegramIDs(telegramChats.value,false)},proxy_trusted_cidrs:cidrs(proxyTrustText.value),target_deny_cidrs:cidrs(targetDenyText.value)});await loadSettings();await loadSite();ElMessage.success('系统设置已保存')})
+}
 async function key(){try{if(hasKey.value)await ElMessageBox.confirm('生成或设置新密钥会使旧管理 API 密钥失效。','更新管理密钥',{confirmButtonText:'更新',cancelButtonText:'取消'});await run(async()=>{const data=await api<{key:string}>('admin/settings/api-key','POST',{key:customKey.value});shownKey.value=data.key;customKey.value='';hasKey.value=true;keyDialog.value=true})}catch{/* cancelled */}}
 async function revoke(){try{await ElMessageBox.confirm('撤销后，现有管理 API 密钥将不能调用后台接口。','撤销管理密钥',{confirmButtonText:'撤销',cancelButtonText:'取消'});await run(async()=>{await api('admin/settings/api-key','DELETE',{});hasKey.value=false;ElMessage.success('管理 API 密钥已撤销')})}catch{/* cancelled */}}
 async function copyKey(){try{await copyText(shownKey.value);ElMessage.success('密钥已复制')}catch{ElMessage.warning('复制失败，请手动选择复制')}}
@@ -62,7 +85,7 @@ async function copyKey(){try{await copyText(shownKey.value);ElMessage.success('�
 
 <template>
   <PageShell :me="me" :loading="loading" :error="error" active="settings" admin>
-    <section class="surface">
+    <section v-if="form" class="surface">
       <div class="section-header">
         <strong>系统设置</strong>
         <el-button type="primary" :loading="busy" @click="save">保存设置</el-button>
@@ -78,7 +101,7 @@ async function copyKey(){try{await copyText(shownKey.value);ElMessage.success('�
               <el-form-item label="Agent 控制端口"><el-input-number v-model="form.agent_port" :min="1" :max="65535" /></el-form-item>
               </div>
               <el-form-item label="节点连接方式"><el-select v-model="form.agent_transport"><el-option label="HTTPS（公共证书 / Nginx 代理）" value="tls"/><el-option label="HTTP（明文 HTTP/2）" value="plain"/></el-select><span class="field-tip">保存后立即切换主控连接方式，无需重启。HTTP 会关闭控制端口 TLS；HTTPS 使用已配置的证书，或已有 Nginx TLS 代理。</span></el-form-item>
-              <p class="field-tip">填写节点能访问的外部地址和端口。在线的 v0.14.1 及以上节点会自动接收新地址；离线或旧版本节点需重新执行安装命令。HTTP 直连需放行主控控制端口。</p>
+              <p class="field-tip">填写节点能访问的外部地址和端口。更换主控地址或端口后，请在节点上重新执行安装命令。HTTP 直连需放行主控控制端口。</p>
               <p v-if="listener" class="field-tip">当前控制监听：{{listener.address}} · {{listener.mode==='tls'?'TLS':listener.mode==='proxy'?'Nginx TLS 代理后端':'HTTP'}}</p>
             </el-form>
           </div>
@@ -201,7 +224,18 @@ async function copyKey(){try{await copyText(shownKey.value);ElMessage.success('�
         </el-tab-pane>
       </el-tabs>
     </section>
-    <el-dialog v-model="keyDialog" title="保存管理 API 密钥" width="600px" class="managed-form-dialog" @closed="shownKey=''"><p>只显示这一次，请保存到自己的密钥管理工具中。</p>
+    <section v-else class="surface" :aria-busy="settingsLoading">
+      <div class="section-header"><strong>系统设置</strong></div>
+      <div class="section-body">
+        <el-alert v-if="settingsError" title="系统设置读取失败" :description="settingsError" type="error" :closable="false" />
+        <div class="page-content-loading" role="status" aria-live="polite">
+          <el-skeleton :rows="5" animated />
+          <el-button v-if="settingsError" @click="loadSettings">重试</el-button>
+          <p v-else>正在加载…</p>
+        </div>
+      </div>
+    </section>
+    <el-dialog v-model="keyDialog" title="保存管理 API 密钥" width="600px" @closed="shownKey=''" ><p>只显示这一次，请保存到自己的密钥管理工具中。</p>
     <el-input :model-value="shownKey" type="textarea" :rows="3" readonly /><template #footer><el-button type="primary" @click="copyKey">复制密钥</el-button></template></el-dialog>
   </PageShell>
 </template>

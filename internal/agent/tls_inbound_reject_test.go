@@ -56,7 +56,7 @@ func TestTLSInboundNginxRejectAndDefaultIsolation(t *testing.T) {
 			})
 		}
 	}
-	if engine.counters[1].Load() != 0 || engine.counters[2].Load() != 0 {
+	if engine.usage.next() != nil {
 		t.Fatal("rejected probes reached a tenant route")
 	}
 	config = proto.Clone(config).(*pb.ControlMessage)
@@ -131,7 +131,7 @@ func TestTLSInboundPlainHTTPBannerIsBoundedAndSeparateFromTLS(t *testing.T) {
 			t.Fatalf("binary or incomplete probe received a banner: %q", body)
 		}
 	}
-	if engine.counters[1].Load() != 0 {
+	if engine.usage.next() != nil {
 		t.Fatal("plaintext probes were charged to a user")
 	}
 	// Peeking must not consume TLS bytes or replace the target certificate.
@@ -218,7 +218,7 @@ func TestTLSInboundPlainHTTPErrorsMatchNginx(t *testing.T) {
 			}
 		})
 	}
-	if engine.counters[1].Load() != 0 {
+	if engine.usage.next() != nil {
 		t.Fatal("HTTP errors reached a tenant route or affected user traffic")
 	}
 }
