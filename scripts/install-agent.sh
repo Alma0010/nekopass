@@ -13,7 +13,7 @@ write_uninstaller_payload() { return 1; }
 
 SERVER=''; TOKEN=''; TOKEN_FILE=''; PANEL_URL=''; INSTALL_TOKEN=''
 DOWNLOAD_BASE='https://github.com/Alma0010/nekopass/releases/download'
-VERSION='v0.24.0'; ARCH='auto'; BINARY_URL=''
+VERSION='v0.25.0'; ARCH='auto'; BINARY_URL=''; BINARY_SHA256=''
 SERVICE='nekopass-agent'
 NO_START=0; DRY_RUN=0; WORK=''; CHANGED=0; WAS_ACTIVE=0; WAS_ENABLED=0; STATE_BACKUP=''; RESET_STATE=0
 usage() {
@@ -22,7 +22,7 @@ Nekopass Agent installer (Linux + systemd, run as root)
 
 Direct mode:
   bash install-agent.sh -s https://panel.example.com:9443 -t NODE_TOKEN \
-    -d https://github.com/Alma0010/nekopass/releases/download -v v0.24.0
+    -d https://github.com/Alma0010/nekopass/releases/download -v v0.25.0
 
 Legacy installation credential (compatibility only):
   bash install-agent.sh -p https://panel.example.com -i INSTALL_TOKEN
@@ -33,9 +33,10 @@ Legacy installation credential (compatibility only):
   -p, --panel-url URL          Legacy install-token API root; unused with --server/--token
   -i, --install-token TOKEN    One-time node-specific installation credential
   -d, --download-base URL      HTTPS release directory
-  -v, --version VERSION        Release directory name; default v0.24.0
+  -v, --version VERSION        Release directory name; default v0.25.0
   -a, --arch ARCH              auto, amd64 or arm64
       --binary-url URL        Override architecture binary download URL
+      --sha256 HEX            Pin a trusted digest for a custom build
       --service-name NAME     Default nekopass-agent; isolated suffix allowed
       --no-start              Install files only; do not enable/start the service
       --dry-run               Print non-secret plan; no downloads or changes
@@ -78,6 +79,7 @@ while (($#)); do
   -d|--download-base) need_value "$@"; DOWNLOAD_BASE=${2%/}; shift 2;;
   -v|--version) need_value "$@"; VERSION=$2; shift 2;;
   -a|--arch) need_value "$@"; ARCH=$2; shift 2;;
+  --sha256) need_value "$@"; BINARY_SHA256=$2; shift 2;;
   --binary-url) need_value "$@"; BINARY_URL=$2; shift 2;;
   --service-name) need_value "$@"; SERVICE=$2; shift 2;;
   --upgrade) shift;; # Compatibility with old copied commands; installation is automatic.
@@ -284,7 +286,14 @@ if [[ -z "$BINARY_URL" ]]; then
 fi
 
 log "Downloading Agent $VERSION for linux/$ARCH"
-fetch "$BINARY_URL" "$WORK/agent"; chmod 700 "$WORK/agent"
+fetch "$BINARY_URL" "$WORK/agent"
+if [[ -n "$BINARY_SHA256" ]]; then
+ [[ "$BINARY_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || die 'Invalid SHA-256'
+ printf '%s  %s\n' "$BINARY_SHA256" "$WORK/agent" | sha256sum --check --status || die 'Agent SHA-256 mismatch'
+else
+ python3 "$WORK/nekopass-update" --verify-asset "$WORK/agent" "$VERSION" "$FILE" || die 'Cannot verify Agent. Check GitHub API access and the download source.'
+fi
+chmod 700 "$WORK/agent"
 "$WORK/agent" -version > "$WORK/version-check" || die 'Downloaded binary cannot run on this machine'
 grep -q '^nekopass-agent ' "$WORK/version-check" || die 'Unexpected agent binary'
 REPORTED_VERSION=$(awk '{print $2}' "$WORK/version-check")

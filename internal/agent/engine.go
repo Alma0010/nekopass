@@ -90,6 +90,7 @@ type Engine struct {
 	updateStatus     *pb.UpdateStatus
 
 	updateDownloadBaseSupported bool
+	updateDigestSupported       bool
 
 	uninstallInstance  string
 	uninstallDirectory string
@@ -499,7 +500,7 @@ func closeForwardWrite(dst net.Conn) {
 func (e *Engine) Report() (*pb.AgentMessage, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	r := &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, AgentVersion: release.Version, UpdateSupported: e.updateDirectory != "", UpdateDownloadBaseSupported: e.updateDirectory != "" && e.updateDownloadBaseSupported, InstanceId: e.uninstallInstance, UninstallSupported: e.uninstallDirectory != "", UpdateStatus: e.readUpdateStatus(), AcmeAck: e.acmeAck.Load(), Probe: e.probe.Load(), AppliedRevision: e.revision, Error: e.syncError, ActiveConnections: e.connections.Load(), DdnsStatus: e.ddnsStatus.Load(), PublicIp: e.publicIP.Load(), IpRecoveryStatus: e.ipRecoveryStatus.Load()}
+	r := &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, AgentVersion: release.Version, UpdateSupported: e.updateDirectory != "", UpdateDigestSupported: e.updateDigestSupported, UpdateDownloadBaseSupported: e.updateDirectory != "" && e.updateDownloadBaseSupported, InstanceId: e.uninstallInstance, UninstallSupported: e.uninstallDirectory != "", UpdateStatus: e.readUpdateStatus(), AcmeAck: e.acmeAck.Load(), Probe: e.probe.Load(), AppliedRevision: e.revision, Error: e.syncError, ActiveConnections: e.connections.Load(), DdnsStatus: e.ddnsStatus.Load(), PublicIp: e.publicIP.Load(), IpRecoveryStatus: e.ipRecoveryStatus.Load()}
 	return r, nil
 }
 func (e *Engine) Close() {

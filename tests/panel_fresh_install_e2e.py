@@ -3,6 +3,7 @@
 The fixture uses its own PostgreSQL database and role and allocates free HTTP
 and gRPC ports. It removes the temporary service and accounts after the test.
 """
+import hashlib
 import argparse
 import functools
 import http.cookiejar
@@ -189,7 +190,7 @@ def test_agent_uninstall(api, agent_installer, agent_binary, grpc_port, temporar
                     token_file.flush()
                     native_step(f'Native Agent install for {service}', ['bash', str(agent_installer), '--service-name', service,
                         '--server', 'http://127.0.0.1:' + str(grpc_port), '--token-file', token_file.name,
-                        '--binary-url', url, '--version', agent_binary.parent.name], secrets=agent_tokens,
+                        '--binary-url', url, '--sha256', hashlib.sha256(agent_binary.read_bytes()).hexdigest(), '--version', agent_binary.parent.name], secrets=agent_tokens,
                         env={**os.environ, 'CURL_CA_BUNDLE': str(cert)}, timeout=180)
 
             def agents_ready():

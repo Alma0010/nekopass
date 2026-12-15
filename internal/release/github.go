@@ -14,6 +14,9 @@ import (
 
 var Version = "dev"
 
+// InstallerDigest pins the bundled release script before it receives a node token.
+var InstallerDigest string
+
 const Repository = "Alma0010/nekopass"
 const DownloadBase = "https://github.com/" + Repository + "/releases/download"
 const LatestBase = "https://github.com/" + Repository + "/releases/latest/download"

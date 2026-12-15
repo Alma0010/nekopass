@@ -17,21 +17,28 @@ func (e *Engine) SetUpdateDirectory(directory string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.updateDirectory = directory
-	e.updateDownloadBaseSupported = directory != "" && updaterDownloadBaseSupported()
+	e.updateDownloadBaseSupported, e.updateDigestSupported = false, false
+	if directory != "" {
+		e.updateDownloadBaseSupported, e.updateDigestSupported = updaterCapabilities()
+	}
 	return nil
 }
-func updaterDownloadBaseSupported() bool {
+func updaterCapabilities() (bool, bool) {
 	executable, err := os.Executable()
 	if err != nil {
-		return false
+		return false, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	data, err := exec.CommandContext(ctx, filepath.Join(filepath.Dir(executable), "nekopass-update"), "--capabilities").Output()
 	var capabilities struct {
 		DownloadBase bool `json:"download_base"`
+		VerifyDigest bool `json:"verify_digest"`
 	}
-	return err == nil && len(data) <= 4096 && json.Unmarshal(data, &capabilities) == nil && capabilities.DownloadBase
+	if err != nil || len(data) > 4096 || json.Unmarshal(data, &capabilities) != nil {
+		return false, false
+	}
+	return capabilities.DownloadBase, capabilities.VerifyDigest
 }
 func (e *Engine) configureUpdate(request *pb.UpdateRequest) error {
 	if request == nil {

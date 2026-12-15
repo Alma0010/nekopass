@@ -2,6 +2,7 @@
 """Native service updates from Alma0010/nekopass GitHub Releases."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import pathlib
@@ -58,16 +59,41 @@ def download(url, target, limit=120 * 1024 * 1024):
             output.write(chunk)
 
 
-def latest():
-    req = urllib.request.Request('https://api.github.com/repos/' + REPOSITORY + '/releases/latest', headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'Nekopass-Updater'})
-    with urllib.request.urlopen(req, timeout=15) as response:
+def release_metadata(version):
+    if version != 'latest' and not TAG.fullmatch(version):
+        raise ValueError('Invalid release tag')
+    endpoint = 'latest' if version == 'latest' else 'tags/' + version
+    req = urllib.request.Request('https://api.github.com/repos/' + REPOSITORY + '/releases/' + endpoint, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'Nekopass-Updater'})
+    with urllib.request.build_opener(HTTPSRedirect()).open(req, timeout=15) as response:
         data = response.read(1024 * 1024 + 1)
     if len(data) > 1024 * 1024:
         raise ValueError('Invalid release response')
     release = json.loads(data)
-    version = release.get('tag_name', '')
-    if not TAG.fullmatch(version) or release.get('draft') or release.get('prerelease'):
+    if version != 'latest' and release.get('tag_name') != version:
+        raise ValueError('Release tag mismatch')
+    if release.get('draft') or release.get('prerelease') or not TAG.fullmatch(release.get('tag_name', '')):
         raise ValueError('No stable release available')
+    return release
+
+
+def verify_asset(path, version, name):
+    # Fetch the digest independently of the binary mirror, before running even -version.
+    release = release_metadata(version)
+    url = BASE + '/' + release['tag_name'] + '/' + name
+    matches = [a for a in release['assets'] if a['name'] == name and a['browser_download_url'] == url]
+    if len(matches) != 1:
+        raise ValueError('Missing or ambiguous release asset')
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+    if matches[0].get('digest') != 'sha256:' + digest.hexdigest():
+        raise ValueError('Release SHA-256 mismatch')
+
+
+def latest():
+    release = release_metadata('latest')
+    version = release.get('tag_name', '')
     required = {'nekopass-agent-linux-amd64', 'nekopass-agent-linux-arm64', 'nekopass-panel-linux-amd64.tar.gz', 'nekopass-panel-linux-arm64.tar.gz', 'install-agent.sh', 'install-panel.sh'}
     found = {asset['name'] for asset in release.get('assets', []) if asset.get('browser_download_url') == BASE + '/' + version + '/' + asset.get('name', '')}
     if not required.issubset(found):
@@ -235,6 +261,51 @@ def check_agent_download_source(base, download_base):
     except (OSError, ValueError, TypeError, KeyError) as error:
         raise DownloadSourceError('Rerun the installer to authorize the update source') from error
 
+ASSET = re.compile(r'[\w.-]+-[\w-]{8}\.(?:js|css|svg|woff2)')
+
+
+def referenced_assets(web):
+    # A custom file can look like a Vite chunk. Only remove names referenced
+    # by the outgoing pages or their dependency graph.
+    assets = web / 'assets'
+    if assets.is_symlink() or web.resolve() != web:
+        return set()
+    pending = [p for p in (web / 'pages').glob('*.html') if p.resolve() == p]
+    if (web / 'index.html').is_file():
+        pending.append(web / 'index.html')
+    found = set()
+    while pending:
+        path = pending.pop()
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 16 * 1024 * 1024:
+            continue
+        for name in re.findall(r'[\w.-]+-[\w-]{8}\.(?:js|css|svg|woff2)', path.read_text(errors='ignore')):
+            if name not in found:
+                found.add(name)
+                if name.endswith(('.js', '.css')):
+                    pending.append(assets / name)
+    return found
+
+
+def prune_assets(web, staged, previous):
+    # Only retire generated files after a successful update. Never follow links.
+    assets = web / 'assets'
+    fresh = staged / 'assets'
+    if not fresh.is_dir() or not assets.is_dir() or web.resolve() != web or assets.is_symlink():
+        return 0
+    keep = {item.name for item in fresh.iterdir() if item.is_file()}
+    if not any(ASSET.fullmatch(name) and name.endswith('.js') for name in keep):
+        return 0
+    removed = 0
+    for item in assets.iterdir():
+        if item.name not in previous or item.name in keep or not ASSET.fullmatch(item.name) or item.is_symlink() or not item.is_file():
+            continue
+        stat = item.stat()
+        if stat.st_nlink == 1 and stat.st_uid == os.geteuid():
+            item.unlink()
+            removed += 1
+    return removed
+
+
 def update(service, version, download_base=BASE):
     download_base = normalize_download_base(download_base)
     agent = service.startswith('nekopass-agent')
@@ -267,10 +338,14 @@ def update(service, version, download_base=BASE):
         stage.chmod(0o755)
         if agent:
             replacement = stage / 'agent'
-            download(download_base + '/' + version + '/nekopass-agent-linux-' + arch, replacement)
+            name = 'nekopass-agent-linux-' + arch
+            download(download_base + '/' + version + '/' + name, replacement)
+            verify_asset(replacement, version, name)
         else:
             package = stage / 'panel.tar.gz'
-            download(BASE + '/' + version + '/nekopass-panel-linux-' + arch + '.tar.gz', package)
+            name = 'nekopass-panel-linux-' + arch + '.tar.gz'
+            download(BASE + '/' + version + '/' + name, package)
+            verify_asset(package, version, name)
             extract_panel(package, stage)
             replacement = stage / 'bin/nekopass'
         with replacement.open('rb') as file:
@@ -279,6 +354,9 @@ def update(service, version, download_base=BASE):
         replacement.chmod(0o755)
         if current(replacement, agent) != version:
             raise ValueError('Downloaded binary version does not match release')
+        previous_assets = set()
+        if not agent:
+            previous_assets = referenced_assets(base / 'web') - referenced_assets(stage / 'web')
         backup = binary.with_name(binary.name + '.previous')
         if not pending.exists():
             shutil.copy2(binary, backup)
@@ -337,6 +415,10 @@ def update(service, version, download_base=BASE):
             raise
         if not agent:
             pending.unlink(missing_ok=True)
+            try:
+                prune_assets(base / 'web', stage / 'web', previous_assets)
+            except OSError as error:
+                print('Old frontend cleanup skipped:', type(error).__name__, file=sys.stderr)
         print('Update complete:', version, flush=True)
 
 
@@ -348,9 +430,18 @@ def main():
     p.add_argument('--check', action='store_true')
     p.add_argument('--request', action='store_true')
     p.add_argument('--setup-panel', action='store_true', help=argparse.SUPPRESS)
+    p.add_argument('--verify-asset', nargs=3, metavar=('PATH', 'TAG', 'NAME'), help=argparse.SUPPRESS)
     args = p.parse_args()
+    if args.verify_asset:
+        path, version, name = args.verify_asset
+        try:
+            verify_asset(pathlib.Path(path), version, name)
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            print('Cannot verify GitHub release digest:', type(error).__name__, file=sys.stderr)
+            return 1
+        return 0
     if args.capabilities:
-        print(json.dumps({'download_base': True}))
+        print(json.dumps({'download_base': True, 'verify_digest': True}))
         return 0
     if not SERVICE.fullmatch(args.service or '') or os.geteuid() != 0:
         p.error('Run as root with a valid Nekopass service')

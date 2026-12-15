@@ -2,6 +2,7 @@
 Requires release assets at /tmp/nekopass-oss and installer in that tree.
 Never overwrites the normal nekopass-agent service or its state.
 """
+import hashlib
 import functools,http.server,json,os,pathlib,secrets,shlex,ssl,subprocess,threading,time,urllib.error
 os.environ.setdefault('NEKOPASS_E2E_BASE','http://127.0.0.1:18080/api/v1/')
 from e2e import api,wait
@@ -17,8 +18,13 @@ STATE=pathlib.Path('/var/lib')/SERVICE/'state.db'
 CA='/etc/nekopass/tls/server.crt'
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
+def fixture_digest():
+ version=os.environ.get('NEKOPASS_INSTALL_VERSION','v0.25.0')
+ arch='arm64' if os.uname().machine=='aarch64' else 'amd64'
+ return hashlib.sha256((ASSETS/'nekopass/releases'/version/('nekopass-agent-linux-'+arch)).read_bytes()).hexdigest()
 def command(*args,ok=True):
- p=subprocess.run(['bash',str(SCRIPT),'--service-name',SERVICE,*args],capture_output=True,text=True,timeout=180,env={**os.environ,'CURL_CA_BUNDLE':CA})
+ digest=fixture_digest()
+ p=subprocess.run(['bash',str(SCRIPT),'--sha256',digest,'--service-name',SERVICE,*args],capture_output=True,text=True,timeout=180,env={**os.environ,'CURL_CA_BUNDLE':CA})
  if ok and p.returncode:raise AssertionError('installer failed: '+p.stdout+p.stderr)
  if not ok and not p.returncode:raise AssertionError('invalid installation unexpectedly succeeded')
  return p
@@ -31,7 +37,7 @@ def main():
  handler=functools.partial(Quiet,directory=str(ASSETS));server=http.server.ThreadingHTTPServer(('127.0.0.1',10443),handler)
  tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain(CA,'/etc/nekopass/tls/server.key');server.socket=tls.wrap_socket(server.socket,server_side=True);threading.Thread(target=server.serve_forever,daemon=True).start()
  try:
-  cfg={**original,'panel_url':PANEL,'agent_host':'127.0.0.1','agent_port':19443,'agent_transport':'plain','installer_url':BASE+'/install-agent.sh','release_base_url':BASE+'/releases','agent_version':os.environ.get('NEKOPASS_INSTALL_VERSION','v0.24.0')}
+  cfg={**original,'panel_url':PANEL,'agent_host':'127.0.0.1','agent_port':19443,'agent_transport':'plain','installer_url':BASE+'/install-agent.sh','release_base_url':BASE+'/releases','agent_version':os.environ.get('NEKOPASS_INSTALL_VERSION','v0.25.0')}
   api('admin/settings',cfg,'PUT')
   created=api('admin/nodes',{'name':'installer-e2e-'+secrets.token_hex(4)},'POST');node=created['id']
   generated=api('admin/nodes/'+str(node)+'/install-command',{},'POST')
@@ -42,7 +48,7 @@ def main():
   assert not ROOT.exists()
   # Exercise the panel's download wrapper too. The local artifact
   # fixture uses the test CA; a public OSS endpoint uses the system trust store.
-  wrapper=generated['command'].replace('wget ', 'wget --ca-certificate='+CA+' ',1).replace('bash nekopass-install-agent.sh ', 'bash nekopass-install-agent.sh --service-name '+SERVICE+' ',1)
+  wrapper=generated['command'].replace('wget ', 'wget --ca-certificate='+CA+' ',1).replace('bash nekopass-install-agent.sh ', 'bash nekopass-install-agent.sh --sha256 '+fixture_digest()+' --service-name '+SERVICE+' ',1)
   installed=subprocess.run(['bash','-c',wrapper],env={**os.environ,'CURL_CA_BUNDLE':CA},capture_output=True,text=True,timeout=180)
   assert installed.returncode==0, installed.stdout+installed.stderr
   info=lambda:next(n for n in api('admin/nodes') if n['id']==node)

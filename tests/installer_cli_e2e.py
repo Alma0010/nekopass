@@ -3,6 +3,7 @@
 Arguments: packaged installer, Linux architecture Agent binary.
 Uses an isolated service and an unreachable control endpoint; no real node key.
 """
+import hashlib
 import functools
 import http.server
 import os
@@ -44,7 +45,7 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f'https://127.0.0.1:{server.server_port}/agent'
         args = ['bash', str(installer), '--service-name', SERVICE, '--server', 'http://127.0.0.1:1',
-                '--token', 'cli-fixture-not-real-key', '--binary-url', url,
+                '--token', 'cli-fixture-not-real-key', '--binary-url', url, '--sha256', hashlib.sha256(binary.read_bytes()).hexdigest(),
                 '--panel-url', 'http://127.0.0.1:1']
         try:
             result = subprocess.run([*args, '--upgrade', '--no-start'], capture_output=True, text=True, timeout=180, env={**os.environ,'CURL_CA_BUNDLE':CA})

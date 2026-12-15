@@ -86,12 +86,18 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 	}
 	diagnostics := make(chan *pb.RuleDiagnosticResult, 1)
 	var lastPublicIPChecked int64
+	// The sampler publishes a fresh, immutable object for each reading.
+	// Keep the acknowledgement local to this stream so reconnects resend it.
+	var lastProbe *pb.Probe
 	for {
 		report, err := e.Report()
 		if err != nil {
 			return err
 		}
 		report.TrafficGeneration = e.usage.lease()
+		if report.Probe == lastProbe {
+			report.Probe = nil
+		}
 		if report.PublicIp != nil && report.PublicIp.CheckedUnix <= lastPublicIPChecked {
 			report.PublicIp = nil
 		}
@@ -115,6 +121,9 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 		}
 		if err = e.Apply(config); err != nil {
 			return err
+		}
+		if report.Probe != nil {
+			lastProbe = report.Probe
 		}
 		if report.PublicIp != nil {
 			lastPublicIPChecked = report.PublicIp.CheckedUnix

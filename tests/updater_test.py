@@ -9,11 +9,45 @@ if sys.platform=='win32':
 spec=importlib.util.spec_from_file_location('updater',ROOT/'scripts/nekopass-update.py')
 updater=importlib.util.module_from_spec(spec);spec.loader.exec_module(updater)
 class UpdaterTests(unittest.TestCase):
+ def test_verify_asset_digest(self):
+  name='nekopass-agent-linux-amd64'
+  version='v0.24.0'
+  with tempfile.TemporaryDirectory() as tmp:
+   path=pathlib.Path(tmp)/'agent'
+   path.write_bytes(b'fixture')
+   asset={'name':name,'browser_download_url':updater.BASE+'/'+version+'/'+name,
+          'digest':'sha256:'+updater.hashlib.sha256(path.read_bytes()).hexdigest()}
+   with patch.object(updater,'release_metadata',return_value={'tag_name':version,'assets':[asset]}):
+    updater.verify_asset(path,version,name)
+    path.write_bytes(b'changed')
+    with self.assertRaises(ValueError):updater.verify_asset(path,version,name)
+    del asset['digest']
+    with self.assertRaises(ValueError):updater.verify_asset(path,version,name)
+    with self.assertRaises(ValueError):updater.verify_asset(path,version,'other')
+ def test_cleanup_preserves_current_and_custom_files(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=pathlib.Path(tmp).resolve()
+   web,stage=root/'web',root/'stage'
+   for folder in [web,stage]:
+    (folder/'assets').mkdir(parents=True)
+    (folder/'assets/main-01234567.js').write_text('current')
+   (web/'assets/custom.css').write_text('keep')
+   old=web/'assets/main-a_b12345.js'
+   old.write_text('old')
+   (web/'index.html').write_text('<script src="/assets/main-a_b12345.js"></script>')
+   (web/'assets/custom-abcd1234.js').write_text('keep')
+   previous=updater.referenced_assets(web)
+   with patch.object(updater.os,'geteuid',return_value=old.stat().st_uid,create=True):
+    self.assertEqual(updater.prune_assets(web,stage,previous),1)
+    self.assertFalse(old.exists())
+    self.assertEqual(updater.prune_assets(web,stage,previous),0)
+    self.assertEqual(len(list((web/'assets').iterdir())),3)
+
  def test_capability_query_does_not_require_root_or_service(self):
   output=io.StringIO()
   with patch.object(sys,'argv',['updater','--capabilities']),patch.object(sys,'stdout',output),patch.object(updater.os,'geteuid',side_effect=AssertionError('must not require root'),create=True):
    self.assertEqual(updater.main(),0)
-  self.assertEqual(json.loads(output.getvalue()),{'download_base':True})
+  self.assertEqual(json.loads(output.getvalue()),{'download_base':True,'verify_digest':True})
  def test_download_source_validation(self):
   base='https://v4.gh-proxy.org/https://github.com/Alma0010/nekopass/releases/download'
   self.assertEqual(updater.normalize_download_base(base+'/'),base)
@@ -30,9 +64,10 @@ class UpdaterTests(unittest.TestCase):
     return root/value.lstrip('/') if value.startswith('/opt/') else original_path(value)
    def download(url,target):target.write_bytes(b'\x7fELFnew')
    def current(path,agent):return 'v0.19.2' if path.read_bytes()==b'\x7fELFold' else 'v0.19.3'
-   with patch.object(updater.pathlib,'Path',paths),patch.object(updater.platform,'machine',return_value='x86_64'),patch.object(updater,'download',side_effect=download) as fetch,patch.object(updater,'current',side_effect=current),patch.object(updater,'check_agent_download_source') as authorize,patch.object(updater.subprocess,'run',return_value=types.SimpleNamespace(returncode=1)):
+   with patch.object(updater.pathlib,'Path',paths),patch.object(updater.platform,'machine',return_value='x86_64'),patch.object(updater,'download',side_effect=download) as fetch,patch.object(updater,'verify_asset') as verify,patch.object(updater,'current',side_effect=current),patch.object(updater,'check_agent_download_source') as authorize,patch.object(updater.subprocess,'run',return_value=types.SimpleNamespace(returncode=1)):
     updater.update('nekopass-agent-test','v0.19.3',proxy+'/')
     authorize.assert_called_once_with(base,proxy)
+    verify.assert_called_once_with(fetch.call_args.args[1],'v0.19.3','nekopass-agent-linux-amd64')
     self.assertEqual(fetch.call_args.args[0],proxy+'/v0.19.3/nekopass-agent-linux-amd64')
     self.assertEqual(binary.read_bytes(),b'\x7fELFnew')
     self.assertEqual(binary.with_name('nekopass-agent.previous').read_bytes(),b'\x7fELFold')
@@ -163,7 +198,7 @@ class UpdaterTests(unittest.TestCase):
     if failure=='migration' and args[0]=='systemd-run':raise OSError('fixture partial migration failure')
    def version(path,agent):return 'v0.15.1' if path.read_bytes()==b'\x7fELFold' else 'v0.15.2'
    active=types.SimpleNamespace(returncode=0)
-   with patch.object(updater.pathlib,'Path',paths),patch.object(updater.platform,'machine',return_value='x86_64'),patch.object(updater,'download'),patch.object(updater,'extract_panel',side_effect=extract),patch.object(updater,'current',side_effect=version),patch.object(updater.subprocess,'run',return_value=active),patch.object(updater.subprocess,'check_output',return_value='nekopass\n'),patch.object(updater,'run',side_effect=run) as commands,patch.object(updater.time,'sleep'),patch.object(updater.shutil,'copytree',side_effect=copytree),patch.object(updater.os,'replace',side_effect=replace):
+   with patch.object(updater.pathlib,'Path',paths),patch.object(updater.platform,'machine',return_value='x86_64'),patch.object(updater,'download'),patch.object(updater,'verify_asset'),patch.object(updater,'extract_panel',side_effect=extract),patch.object(updater,'current',side_effect=version),patch.object(updater.subprocess,'run',return_value=active),patch.object(updater.subprocess,'check_output',return_value='nekopass\n'),patch.object(updater,'run',side_effect=run) as commands,patch.object(updater.time,'sleep'),patch.object(updater.shutil,'copytree',side_effect=copytree),patch.object(updater.os,'replace',side_effect=replace):
     with self.assertRaises(OSError):updater.update('nekopass','v0.15.2')
     pending=base/'bin/nekopass.update-pending'
     self.assertEqual(json.loads(pending.read_text()),{'version':'v0.15.2','was_active':True})

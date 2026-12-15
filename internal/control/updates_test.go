@@ -180,6 +180,11 @@ func TestNodeUpdateUsesSettingsProxyAndRejectsLegacyHelpers(t *testing.T) {
 	securityStatus(t, f.request(f.admin, path, "POST", map[string]string{"version": "v0.19.3"}), 200)
 	report.UpdateDownloadBaseSupported = true
 	out, err = stream.exchange(ctx, f.p, node, report)
+	if err != nil || out.GetUpdate().GetDownloadBase() != "https://github.com/Alma0010/nekopass/releases/download" {
+		t.Fatal("unverified proxy download", err)
+	}
+	report.UpdateDigestSupported = true
+	out, err = stream.exchange(ctx, f.p, node, report)
 	if err != nil || out.Update == nil || out.Update.DownloadBase != proxy || out.Update.Version != "v0.19.3" {
 		t.Fatal("configured proxy was not delivered", err)
 	}

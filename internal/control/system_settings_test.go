@@ -11,6 +11,15 @@ import (
 	"testing"
 )
 
+func TestInstallerDownloadPin(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	prefix := "https://proxy.example/https://github.com/Alma0010/nekopass/releases/"
+	cmd := installerDownload(prefix+"latest/download/install-agent.sh", "v0.25.0", hash)
+	if !strings.Contains(cmd, prefix+"download/v0.25.0/install-agent.sh") || !strings.Contains(cmd, hash+"  nekopass-install-agent.sh") || !strings.HasSuffix(cmd, "sha256sum -c -") {
+		t.Fatal(cmd)
+	}
+}
+
 func TestInstallSettingsValidation(t *testing.T) {
 	v := defaultSettings()
 	if e := validateSettings(v); e != nil {

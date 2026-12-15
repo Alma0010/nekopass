@@ -613,6 +613,7 @@ func (x *RuleUsage) GetTraffic() int64 {
 type AgentMessage struct {
 	state                       protoimpl.MessageState `protogen:"open.v1"`
 	TrafficGeneration           int64                  `protobuf:"varint,21,opt,name=traffic_generation,json=trafficGeneration,proto3" json:"traffic_generation,omitempty"`
+	UpdateDigestSupported       bool                   `protobuf:"varint,22,opt,name=update_digest_supported,json=updateDigestSupported,proto3" json:"update_digest_supported,omitempty"`
 	Usage                       []*Usage               `protobuf:"bytes,1,rep,name=usage,proto3" json:"usage,omitempty"`
 	RuleUsage                   []*RuleUsage           `protobuf:"bytes,2,rep,name=rule_usage,json=ruleUsage,proto3" json:"rule_usage,omitempty"`
 	RequestUsers                []int64                `protobuf:"varint,3,rep,packed,name=request_users,json=requestUsers,proto3" json:"request_users,omitempty"`
@@ -672,6 +673,13 @@ func (x *AgentMessage) GetTrafficGeneration() int64 {
 		return x.TrafficGeneration
 	}
 	return 0
+}
+
+func (x *AgentMessage) GetUpdateDigestSupported() bool {
+	if x != nil {
+		return x.UpdateDigestSupported
+	}
+	return false
 }
 
 func (x *AgentMessage) GetUsage() []*Usage {
@@ -4534,9 +4542,10 @@ const file_api_control_proto_rawDesc = "" +
 	"\rcharged_bytes\x18\b \x01(\x03R\fchargedBytes\">\n" +
 	"\tRuleUsage\x12\x17\n" +
 	"\arule_id\x18\x01 \x01(\x03R\x06ruleId\x12\x18\n" +
-	"\atraffic\x18\x02 \x01(\x03R\atraffic\"\xfc\a\n" +
+	"\atraffic\x18\x02 \x01(\x03R\atraffic\"\xb4\b\n" +
 	"\fAgentMessage\x12-\n" +
-	"\x12traffic_generation\x18\x15 \x01(\x03R\x11trafficGeneration\x12(\n" +
+	"\x12traffic_generation\x18\x15 \x01(\x03R\x11trafficGeneration\x126\n" +
+	"\x17update_digest_supported\x18\x16 \x01(\bR\x15updateDigestSupported\x12(\n" +
 	"\x05usage\x18\x01 \x03(\v2\x12.nekopass.v1.UsageR\x05usage\x125\n" +
 	"\n" +
 	"rule_usage\x18\x02 \x03(\v2\x16.nekopass.v1.RuleUsageR\truleUsage\x12#\n" +

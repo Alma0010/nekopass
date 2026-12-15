@@ -7,7 +7,7 @@ write_manager_payload() { return 1; }
 write_updater_payload() { return 1; }
 # PACKAGED_UPDATER
 DEFAULT_DOWNLOAD_BASE='https://github.com/Alma0010/nekopass/releases/download'
-RELEASE_VERSION='v0.24.0'; DOWNLOAD_BASE=$DEFAULT_DOWNLOAD_BASE; PACKAGE_URL=''; PACKAGE=''; SOURCE_DIR=''
+RELEASE_VERSION='v0.25.0'; DOWNLOAD_BASE=$DEFAULT_DOWNLOAD_BASE; PACKAGE_URL=''; PACKAGE=''; SOURCE_DIR=''
 SERVICE='nekopass'; HOST=''; AGENT_HOST=''; AGENT_PORT=''; HTTP_PORT=8080; GRPC_PORT=9443; DB_PORT=''; PG_VERSION=''
 PG_SOURCE=system; ADMIN=admin; SITE=Nekopass; TLS_MODE=plain; TLS_CERT=''; TLS_KEY=''
 DATABASE_URL_FILE=''; external_database=0
@@ -43,7 +43,7 @@ Nekopass 面板一键安装（Debian/Ubuntu，原生 systemd，以 root 执行�
   --package-url URL        直接下载 HTTPS 发布包
   --download-base URL      HTTPS 版本下载根地址
   --source-dir PATH        已编译的源码目录（dist/bin + web/dist）
-  --version VERSION        默认 v0.24.0
+  --version VERSION        默认 v0.25.0
   --host HOST              用户/节点能访问的域名或 IP，不含协议
   --http-port PORT         网页 HTTP 端口，默认 8080
   --grpc-port PORT         节点连接端口，默认 9443
@@ -467,6 +467,10 @@ else
   [[ -n "$PACKAGE_URL" ]] || PACKAGE_URL="$DOWNLOAD_BASE/$RELEASE_VERSION/nekopass-panel-linux-$ARCH.tar.gz"
   log '下载面板安装包'
   fetch "$PACKAGE_URL" "$WORK/panel.tar.gz"; PACKAGE="$WORK/panel.tar.gz"
+  if ! write_updater_payload > "$WORK/verify.py"; then
+   cp "$(dirname -- "${BASH_SOURCE[0]}")/nekopass-update.py" "$WORK/verify.py"
+  fi
+  python3 "$WORK/verify.py" --verify-asset "$PACKAGE" "$RELEASE_VERSION" "nekopass-panel-linux-$ARCH.tar.gz" || die '无法验证面板安装包，请检查 GitHub API 连接和下载源'
  fi
  python3 - "$PACKAGE" "$WORK/release" <<'PY'
 import pathlib,sys,tarfile

@@ -24,6 +24,7 @@ type agentFixturePanel struct {
 	dropRule atomic.Bool
 	outages  atomic.Int32
 	reports  atomic.Int32
+	probes   chan *pb.Probe
 	batches  chan *pb.TrafficBatch
 }
 
@@ -32,6 +33,13 @@ func (p *agentFixturePanel) Connect(stream pb.Control_ConnectServer) error {
 		report, err := stream.Recv()
 		if err != nil {
 			return err
+		}
+		if p.probes != nil {
+			select {
+			case p.probes <- report.Probe:
+			case <-stream.Context().Done():
+				return stream.Context().Err()
+			}
 		}
 		if p.revoked.Load() {
 			return status.Error(codes.Unauthenticated, "fixture revoked key")
@@ -69,6 +77,54 @@ func (p *agentFixturePanel) ReportTraffic(ctx context.Context, report *pb.Traffi
 		return nil, status.Error(codes.Unavailable, "fixture lost receipt")
 	}
 	return &pb.TrafficReceipt{ReportId: report.ReportId}, nil
+}
+
+func TestProbeSentOncePerSampleAndAgainOnReconnect(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &agentFixturePanel{probes: make(chan *pb.Probe, 4), snapshot: &pb.ControlMessage{Revision: 1, Node: defaultNodeConfig()}}
+	panel.online.Store(true)
+	server := grpc.NewServer()
+	pb.RegisterControlServer(server, panel)
+	go server.Serve(ln)
+	defer server.Stop()
+	addr, transport, err := controlEndpoint("http://" + ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(transport))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	e := NewEngine(10)
+	defer e.Close()
+	e.probe.Store(&pb.Probe{SampledAt: 1})
+	for _, expected := range [][]int64{{1, 0, 2}, {2}} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- runSession(ctx, e, pb.NewControlClient(conn), addr) }()
+		for _, want := range expected {
+			select {
+			case got := <-panel.probes:
+				if got.GetSampledAt() != want || want == 0 && got != nil {
+					t.Fatal("unexpected sample", got, want)
+				}
+				if want == 0 {
+					e.probe.Store(&pb.Probe{SampledAt: 2})
+				}
+			case err := <-done:
+				t.Fatal(err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+		}
+		cancel()
+		<-done
+	}
 }
 
 func TestAgentShutdownFlush(t *testing.T) {

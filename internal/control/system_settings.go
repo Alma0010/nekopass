@@ -395,7 +395,21 @@ func installCommand(v SystemSettings, token string, _ bool) string {
 			quoted = append(quoted, shellQuote(a))
 		}
 	}
-	return "wget " + shellQuote(v.InstallerURL) + " -O nekopass-install-agent.sh && bash nekopass-install-agent.sh " + strings.Join(quoted, " ")
+	return installerDownload(v.InstallerURL, release.Version, release.InstallerDigest) + " && bash nekopass-install-agent.sh " + strings.Join(quoted, " ")
+}
+
+func installerDownload(raw, version, digest string) string {
+	const script = "/install-agent.sh"
+	check := ""
+	if release.ValidVersion(version) && len(digest) == 64 {
+		if _, err := hex.DecodeString(digest); err == nil {
+			if strings.HasSuffix(raw, release.LatestBase+script) {
+				raw = strings.TrimSuffix(raw, release.LatestBase+script) + release.DownloadBase + "/" + version + script
+			}
+			check = " && echo " + shellQuote(digest+"  nekopass-install-agent.sh") + " | sha256sum -c -"
+		}
+	}
+	return "wget " + shellQuote(raw) + " -O nekopass-install-agent.sh" + check
 }
 func (s *Server) nodeInstallCommand(w http.ResponseWriter, r *http.Request) {
 	if !admin(w, r) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -175,6 +176,11 @@ func updateControl(ctx context.Context, tx pgx.Tx, node int64, report *pb.AgentM
 	}
 	out.Update = &pb.UpdateRequest{Generation: generation, Version: version}
 	if report.UpdateDownloadBaseSupported {
+		// Old helpers survive binary-only upgrades. Keep mirrored downloads
+		// off until the installed helper confirms independent digest verification.
+		if !report.UpdateDigestSupported && strings.HasSuffix(base, "/"+release.DownloadBase) {
+			base = release.DownloadBase
+		}
 		out.Update.DownloadBase = base
 	}
 	return nil

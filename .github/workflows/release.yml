@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       RELEASE_TAG: ${{ github.event.inputs.version || github.ref_name }}
       NEKOPASS_TEST_DATABASE_URL: postgres://runner@/nekopass_release_test?host=/var/run/postgresql&sslmode=disable
@@ -103,6 +105,18 @@ jobs:
             --package "dist/oss/nekopass/releases/$RELEASE_TAG/nekopass-panel-linux-amd64.tar.gz" \
             --agent-installer dist/oss/nekopass/install-agent.sh \
             --agent-binary "dist/oss/nekopass/releases/$RELEASE_TAG/nekopass-agent-linux-amd64"
+      - name: Sign release provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          create-storage-record: false
+          subject-path: |
+            dist/oss/nekopass/releases/${{ env.RELEASE_TAG }}/nekopass-agent-linux-*
+            dist/oss/nekopass/releases/${{ env.RELEASE_TAG }}/nekopass-panel-linux-*.tar.gz
+            dist/oss/nekopass/install-agent.sh
+            dist/oss/nekopass/install-panel.sh
+            dist/oss/nekopass/nekopassctl.sh
+            dist/oss/nekopass/nekopass-update.py
+            dist/oss/nekopass/uninstall-agent.sh
       - name: Create draft, upload assets and publish
         env:
           GH_TOKEN: ${{ github.token }}

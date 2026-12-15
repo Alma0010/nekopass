@@ -1,4 +1,4 @@
-param([string]$Version = 'v0.24.0', [string]$DownloadBase = 'https://github.com/Alma0010/nekopass/releases/download')
+param([string]$Version = 'v0.25.0', [string]$DownloadBase = 'https://github.com/Alma0010/nekopass/releases/download')
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' -or $Version.Contains('..')) { throw 'Invalid version' }
 if ($DownloadBase) {
@@ -33,13 +33,16 @@ try {
     $updater = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/nekopass-update.py')).Replace("`r`n", "`n")
     $updaterPayload = "write_updater_payload() {`ncat <<'NEKOPASS_UPDATER_PAYLOAD'`n" + $updater.TrimEnd() + "`nNEKOPASS_UPDATER_PAYLOAD`n}`n"
     $installer = $installer.Replace('# PACKAGED_MANAGER', $payload).Replace('# PACKAGED_UPDATER', $updaterPayload).Replace("DEFAULT_DOWNLOAD_BASE='https://github.com/Alma0010/nekopass/releases/download'", "DEFAULT_DOWNLOAD_BASE='$($DownloadBase.TrimEnd('/'))'")
-    $installer = $installer.Replace('v0.24.0', $Version)
+    $installer = $installer.Replace('v0.25.0', $Version)
     [IO.File]::WriteAllText((Join-Path $assets 'install-panel.sh'), $installer, $utf8)
+    & (Join-Path $PSScriptRoot 'package-agent.ps1') -Version $Version
+    if (-not $?) { throw 'Agent packaging failed' }
+    $installerDigest = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $assets 'install-agent.sh')).Hash.ToLowerInvariant()
     $env:GOOS = 'linux'; $env:CGO_ENABLED = '0'
     foreach ($architecture in @('amd64','arm64')) {
         $env:GOARCH = $architecture
         $binary = Join-Path $releases "nekopass-panel-$architecture.bin"
-        go build -trimpath -ldflags "-X github.com/nekopass/nekopass/internal/release.Version=$Version" -o $binary ./cmd/nekopass
+        go build -trimpath -ldflags "-X github.com/nekopass/nekopass/internal/release.Version=$Version -X github.com/nekopass/nekopass/internal/release.InstallerDigest=$installerDigest" -o $binary ./cmd/nekopass
         if ($LASTEXITCODE -ne 0) { throw "Panel build failed: $architecture" }
         if ($IsLinux -and $architecture -eq 'amd64' -and $env:NEKOPASS_TEST_DATABASE_URL) {
             python tests/panel_startup_test.py --binary $binary
@@ -50,8 +53,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Panel archive failed: $architecture" }
         Remove-Item -LiteralPath $binary
     }
-    & (Join-Path $PSScriptRoot 'package-agent.ps1') -Version $Version
-    if (-not $?) { throw 'Agent packaging failed' }
     $manifestPath = Join-Path $repoRoot 'dist/oss/OSS_UPLOAD.md'
     $panelManifest = "`n## Panel one-click installer`n`n- nekopass/install-panel.sh`n- nekopass/releases/$Version/nekopass-panel-linux-amd64.tar.gz`n- nekopass/releases/$Version/nekopass-panel-linux-arm64.tar.gz`n"
     [IO.File]::WriteAllText($manifestPath, [IO.File]::ReadAllText($manifestPath) + $panelManifest, $utf8)
