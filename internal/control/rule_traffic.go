@@ -41,12 +41,29 @@ func (s *Server) RunRuleTrafficMaintenance(ctx context.Context) {
 			slog.Warn("expired tunnel handshake claims", "error", err)
 		}
 
+		batch, cancel = context.WithTimeout(ctx, 5*time.Second)
+		cleaned, err := s.pruneTrafficReceipts(batch)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			slog.Warn("legacy traffic receipts", "error", err)
+		}
 		delay := time.Minute
-		if deleted == ruleTrafficPruneLimit {
+		if deleted == ruleTrafficPruneLimit || cleaned == ruleTrafficPruneLimit {
 			delay = time.Second
 		}
 		timer.Reset(delay)
 	}
+}
+
+// A generation permanently fences UUID reports. Never age out receipts
+// for a legacy Agent: a disconnected sender can retry indefinitely.
+func (s *Server) pruneTrafficReceipts(ctx context.Context) (int64, error) {
+	tag, err := s.Pool.Exec(ctx, `WITH expired AS (
+ SELECT old.ctid FROM incremental_nodes n CROSS JOIN LATERAL (
+ SELECT r.ctid FROM traffic_reports r WHERE r.node_id=n.node_id LIMIT $1 FOR UPDATE SKIP LOCKED
+ ) old WHERE n.generation>0 LIMIT $1
+ ) DELETE FROM traffic_reports t USING expired WHERE t.ctid=expired.ctid`, ruleTrafficPruneLimit)
+	return tag.RowsAffected(), err
 }
 
 func (s *Server) pruneRuleTraffic(ctx context.Context) (int64, error) {

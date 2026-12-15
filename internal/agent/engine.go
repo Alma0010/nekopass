@@ -439,12 +439,13 @@ func copyData(ctx context.Context, dst, src net.Conn, a *Account, traffic traffi
 			return ErrQuota
 		}
 		_ = dst.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		if !traffic.queue.reserve(traffic.route) {
+			return ErrUsageFull
+		}
 		written, err := write(n)
-		if written > 0 {
-			traffic.queue.add(traffic.route, written)
-			if activity != nil {
-				activity.Store(time.Now().UnixNano())
-			}
+		traffic.queue.finish(traffic.route, written, a.nearLimit.Load())
+		if written > 0 && activity != nil {
+			activity.Store(time.Now().UnixNano())
 		}
 		if err == nil && written != n {
 			return io.ErrShortWrite

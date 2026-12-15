@@ -43,9 +43,9 @@ func (p *agentFixturePanel) Connect(stream pb.Control_ConnectServer) error {
 		if report.InstanceId != "" || report.RestoreState || len(report.Usage) != 0 {
 			return status.Error(codes.InvalidArgument, "node reported legacy state")
 		}
-		config := p.snapshot
+		config := proto.Clone(p.snapshot).(*pb.ControlMessage)
+		config.TrafficGeneration = 7
 		if p.dropRule.Load() {
-			config = proto.Clone(config).(*pb.ControlMessage)
 			config.Rules = nil
 			config.Revision++
 		}
@@ -69,6 +69,49 @@ func (p *agentFixturePanel) ReportTraffic(ctx context.Context, report *pb.Traffi
 		return nil, status.Error(codes.Unavailable, "fixture lost receipt")
 	}
 	return &pb.TrafficReceipt{ReportId: report.ReportId}, nil
+}
+
+func TestAgentShutdownFlush(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	panel := &agentFixturePanel{batches: make(chan *pb.TrafficBatch, 2), snapshot: &pb.ControlMessage{Revision: 1, Node: defaultNodeConfig()}}
+	panel.online.Store(true)
+	panel.reports.Store(1)
+	server := grpc.NewServer()
+	pb.RegisterControlServer(server, panel)
+	go server.Serve(ln)
+	defer server.Stop()
+	e := NewEngine(10)
+	defer e.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, e, "http://"+ln.Addr().String(), "fixture-token") }()
+	for e.usage.lease() == 0 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("missing generation")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if !e.usage.reserve(42) {
+		t.Fatal("reserve")
+	}
+	e.usage.finish(42, 123, false)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case batch := <-panel.batches:
+		if batch.Generation != 7 || batch.Sequence != 1 || batch.Deltas[0].Bytes != 123 || e.usage.next() != nil {
+			t.Fatal("incomplete shutdown flush", batch)
+		}
+	default:
+		t.Fatal("no shutdown flush")
+	}
 }
 
 func TestAgentContinuesOfflineAndRevocationStopsForwarding(t *testing.T) {
@@ -149,6 +192,9 @@ func TestAgentContinuesOfflineAndRevocationStopsForwarding(t *testing.T) {
 	var first *pb.TrafficBatch
 	select {
 	case first = <-panel.batches:
+		if first.Generation != 7 || first.Sequence != 1 {
+			t.Fatal("incorrect first batch", first)
+		}
 	case <-ctx.Done():
 		t.Fatal("offline usage was not sent")
 	}

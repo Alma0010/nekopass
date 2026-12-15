@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *pb.AgentMessage, hash string) error {
+func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *pb.AgentMessage, hash string, generation *int64) error {
 	if len(report.InstanceId) > 128 || report.UninstallSupported && len(report.InstanceId) < 16 {
 		return status.Error(codes.InvalidArgument, "invalid service identity")
 	}
@@ -23,15 +23,15 @@ func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *
 	}
 	defer tx.Rollback(ctx)
 	var currentHash string
-	var migrated bool
-	err = tx.QueryRow(ctx, "SELECT token_hash,EXISTS(SELECT 1 FROM incremental_nodes WHERE node_id=$1) FROM nodes WHERE id=$1 FOR UPDATE", node).Scan(&currentHash, &migrated)
+	var previous int64
+	err = tx.QueryRow(ctx, "SELECT token_hash,COALESCE((SELECT generation FROM incremental_nodes WHERE node_id=$1),-1) FROM nodes WHERE id=$1 FOR UPDATE", node).Scan(&currentHash, &previous)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && hash != "" && currentHash != hash {
 		return status.Error(codes.Unauthenticated, "invalid node token")
 	}
 	if err != nil {
 		return err
 	}
-	if !migrated {
+	if previous < 0 {
 		tag, err := tx.Exec(ctx, "INSERT INTO incremental_nodes(node_id) VALUES($1) ON CONFLICT DO NOTHING", node)
 		if err != nil {
 			return err
@@ -43,6 +43,22 @@ func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *
 				return err
 			}
 		}
+	}
+	// Generation zero requests a new process lease. A reconnect must
+	// present the existing lease, including after a panel restart.
+	if report.ProtocolVersion >= pb.SequencedUsageVersion {
+		if report.TrafficGeneration == 0 {
+			err = tx.QueryRow(ctx, "UPDATE incremental_nodes SET generation=generation+1,last_sequence=0 WHERE node_id=$1 RETURNING generation", node).Scan(generation)
+			if err != nil {
+				return err
+			}
+		} else if previous <= 0 || previous != report.TrafficGeneration {
+			return status.Error(codes.Unauthenticated, "traffic generation superseded")
+		} else {
+			*generation = previous
+		}
+	} else if previous > 0 {
+		return status.Error(codes.Unauthenticated, "sequenced reporting required")
 	}
 	if _, err = tx.Exec(ctx, `UPDATE nodes SET instance_id=$7,last_seen=now(),first_connected_at=COALESCE(first_connected_at,now()),
  applied_revision=$2,sync_error=$3,active_connections=$4,protocol_version=$5,acme_ack=$6 WHERE id=$1`,
@@ -90,9 +106,36 @@ func (s *StreamServer) recordTraffic(ctx context.Context, hash string, batch *pb
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, "INSERT INTO traffic_reports(node_id,report_id) VALUES($1,$2) ON CONFLICT DO NOTHING", node, reportID)
-	if err != nil || tag.RowsAffected() == 0 {
+	// Lock the cursor through commit so retries and process changes cannot
+	// race the accounting writes. No UUID rows are needed after cutover.
+	var generation, last int64
+	if err = tx.QueryRow(ctx, "SELECT generation,last_sequence FROM incremental_nodes WHERE node_id=$1 FOR UPDATE", node).Scan(&generation, &last); err != nil {
 		return err
+	}
+	if generation != batch.Generation {
+		return status.Error(codes.FailedPrecondition, "stale traffic generation")
+	}
+	if generation > 0 {
+		if batch.Sequence <= 0 {
+			return status.Error(codes.InvalidArgument, "invalid traffic sequence")
+		}
+		if batch.Sequence <= last {
+			return nil
+		}
+		if batch.Sequence != last+1 {
+			return status.Errorf(codes.OutOfRange, "expected traffic sequence %d", last+1)
+		}
+		if _, err = tx.Exec(ctx, "UPDATE incremental_nodes SET last_sequence=$2 WHERE node_id=$1", node, batch.Sequence); err != nil {
+			return err
+		}
+	} else {
+		if batch.Sequence != 0 {
+			return status.Error(codes.InvalidArgument, "unexpected sequence")
+		}
+		tag, err := tx.Exec(ctx, "INSERT INTO traffic_reports(node_id,report_id) VALUES($1,$2) ON CONFLICT DO NOTHING", node, reportID)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
 	}
 	var valid bool
 	err = tx.QueryRow(ctx, `SELECT count(*)=(SELECT count(DISTINCT id) FROM unnest($2::bigint[]) d(id))

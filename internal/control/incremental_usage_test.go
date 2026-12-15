@@ -39,7 +39,7 @@ func TestIncrementalBillingCutoverAndLateConcurrentReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := &StreamServer{Server: f.s}
-	heartbeat := &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion}
+	heartbeat := &pb.AgentMessage{ProtocolVersion: pb.IncrementalUsageVersion}
 	config, err := srv.exchangeWithCredential(ctx, f.p, node, heartbeat, Hash(token))
 	if err != nil || len(config.Rules) != 1 || config.Rules[0].BillingRouteId <= 0 || config.Users[0].Issued != 0 {
 		t.Fatal("incremental node did not get its route without a grant", config, err)
@@ -56,6 +56,10 @@ func TestIncrementalBillingCutoverAndLateConcurrentReports(t *testing.T) {
 	now := time.Now().Unix()
 	if _, err = f.p.Exec(ctx, "UPDATE users SET quota_epoch=quota_epoch+1,quota_bytes=125 WHERE id=$1", f.user); err != nil {
 		t.Fatal(err)
+	}
+	limited, err := srv.exchangeWithCredential(ctx, f.p, node, heartbeat, Hash(token))
+	if err != nil || !limited.Users[0].QuotaNearLimit {
+		t.Fatal("missing fast reporting hint", err)
 	}
 	securityStatus(t, f.request(f.admin, fmt.Sprintf("%s/%d", rulesPath, rule), "DELETE", nil), 200)
 	makeBatch := func(occurred, bytes int64) *pb.TrafficBatch {
@@ -105,6 +109,77 @@ func TestIncrementalBillingCutoverAndLateConcurrentReports(t *testing.T) {
 	second, err := (&StreamServer{Server: New(f.p)}).ClaimHandshake(auth, claim)
 	if err != nil || second.GetClaimed() {
 		t.Fatal("another control process accepted the same claim", err)
+	}
+	// A v40 sender can still retry while unrelated nodes migrate.
+	if _, err = f.s.pruneTrafficReceipts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.p.QueryRow(ctx, "SELECT count(*) FROM traffic_reports WHERE node_id=$1", node).Scan(&receipts); err != nil || receipts != 3 {
+		t.Fatal("premature cleanup", receipts, err)
+	}
+	start := func(gen int64) int64 {
+		t.Helper()
+		snapshot, err := srv.exchangeWithCredential(ctx, f.p, node, &pb.AgentMessage{ProtocolVersion: pb.SequencedUsageVersion, TrafficGeneration: gen}, Hash(token))
+		if err != nil || snapshot.GetTrafficGeneration() <= 0 {
+			t.Fatal("generation", err)
+		}
+		return snapshot.TrafficGeneration
+	}
+	gen := start(0)
+	if _, err = f.s.pruneTrafficReceipts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = srv.recordTraffic(ctx, Hash(token), before); status.Code(err) != codes.FailedPrecondition {
+		t.Fatal("UUID replay", err)
+	}
+	if _, err = srv.exchangeWithCredential(ctx, f.p, node, heartbeat, Hash(token)); status.Code(err) != codes.Unauthenticated {
+		t.Fatal("downgrade", err)
+	}
+	sequenced := makeBatch(now+1, 37)
+	sequenced.Generation, sequenced.Sequence = gen, 2
+	if err = srv.recordTraffic(ctx, Hash(token), sequenced); status.Code(err) != codes.OutOfRange {
+		t.Fatal("gap", err)
+	}
+	sequenced.Sequence = 1
+	sequenced.Deltas[0].RouteId = 1 << 60
+	if err = srv.recordTraffic(ctx, Hash(token), sequenced); status.Code(err) != codes.InvalidArgument {
+		t.Fatal("bad route", err)
+	}
+	sequenced.Deltas[0].RouteId = route
+	for range 8 {
+		wg.Go(func() {
+			if err := srv.recordTraffic(ctx, Hash(token), sequenced); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if start(gen) != gen {
+		t.Fatal("reconnect reset generation")
+	}
+	if err = srv.recordTraffic(ctx, Hash(token), sequenced); err != nil {
+		t.Fatal(err)
+	}
+	sequenced.Sequence++
+	if err = srv.recordTraffic(ctx, Hash(token), sequenced); err != nil {
+		t.Fatal(err)
+	}
+	next := start(0)
+	if next <= gen {
+		t.Fatal("reused generation")
+	}
+	if err = srv.recordTraffic(ctx, Hash(token), sequenced); status.Code(err) != codes.FailedPrecondition {
+		t.Fatal("late batch", err)
+	}
+	sequenced.Generation, sequenced.Sequence = next, 1
+	if err = srv.recordTraffic(ctx, Hash(token), sequenced); err != nil {
+		t.Fatal(err)
+	}
+	var last int64
+	if err = f.p.QueryRow(ctx, `SELECT last_sequence,(SELECT count(*) FROM traffic_reports WHERE node_id=$1),
+        (SELECT traffic FROM rule_usage WHERE node_id=$1 AND rule_id=$2)
+        FROM incremental_nodes WHERE node_id=$1`, node, rule).Scan(&last, &receipts, &total); err != nil || last != 1 || receipts != 0 || total != 202+3*37 {
+		t.Fatal("sequence accounting", last, receipts, total, err)
 	}
 	if _, err = f.p.Exec(ctx, "UPDATE nodes SET token_hash=$2 WHERE id=$1", node, Hash(Secret())); err != nil {
 		t.Fatal(err)

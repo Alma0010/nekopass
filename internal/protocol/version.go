@@ -1,7 +1,9 @@
 package protocol
 
 // CurrentVersion is the configuration capability version advertised by the agent.
-const CurrentVersion int32 = IncrementalUsageVersion
+const CurrentVersion int32 = SequencedUsageVersion
+
+const SequencedUsageVersion int32 = 41
 
 const IncrementalUsageVersion int32 = 40
 const MaxTrafficDeltas = 4096

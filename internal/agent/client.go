@@ -35,7 +35,9 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 	e.replay = &sharedHandshakeClaims{ctx: ctx, client: client, local: handshakereplay.NewMemory()}
 	e.mu.Unlock()
 	usageErrors := make(chan error, 1)
+	usageDone := make(chan struct{})
 	go func() {
+		defer close(usageDone)
 		if err := e.sendTraffic(ctx, client); err != nil {
 			usageErrors <- err
 			cancel()
@@ -57,14 +59,24 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 		case <-time.After(2 * time.Second):
 		}
 	}
+	// Stop writers and join the periodic sender before a final, bounded flush.
+	e.Close()
+	<-usageDone
 	select {
 	case err := <-usageErrors:
-		e.Close()
 		return err
 	default:
 	}
+	if e.usage.batchCount(true) > 0 {
+		final, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer stop()
+		if err := e.flushTraffic(final, client, true); err != nil {
+			slog.Warn("shutdown with unconfirmed traffic", "error", err)
+		}
+	}
 	return nil
 }
+
 func runSession(parent context.Context, e *Engine, client pb.ControlClient, server string) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -79,6 +91,7 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 		if err != nil {
 			return err
 		}
+		report.TrafficGeneration = e.usage.lease()
 		if report.PublicIp != nil && report.PublicIp.CheckedUnix <= lastPublicIPChecked {
 			report.PublicIp = nil
 		}
@@ -96,6 +109,9 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 		watchdog.Stop()
 		if err != nil {
 			return err
+		}
+		if !e.usage.bind(config.TrafficGeneration) {
+			return status.Error(codes.FailedPrecondition, "panel must support the current traffic generation")
 		}
 		if err = e.Apply(config); err != nil {
 			return err
@@ -121,32 +137,45 @@ func (e *Engine) sendTraffic(ctx context.Context, client pb.ControlClient) error
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	var lastWarning time.Time
+	var ticks int
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
 		}
-		for range e.usage.batchCount() {
-			batch := e.usage.next()
-			if batch == nil || ctx.Err() != nil {
-				break
-			}
-			request, cancel := context.WithTimeout(ctx, 8*time.Second)
-			receipt, err := client.ReportTraffic(request, batch)
-			cancel()
-			if status.Code(err) == codes.Unauthenticated {
-				return errors.New("node token rejected by the panel; forwarding stopped")
-			}
-			if err != nil || !e.usage.acknowledge(receipt) {
-				if ctx.Err() == nil && time.Since(lastWarning) >= 30*time.Second {
-					slog.Warn("traffic batch not acknowledged; will retry", "error", err)
-					lastWarning = time.Now()
-				}
-				break
-			}
+		ticks++
+		err := e.flushTraffic(ctx, client, ticks%5 == 0)
+		if status.Code(err) == codes.Unauthenticated {
+			return errors.New("node token rejected by the panel; forwarding stopped")
+		}
+		if err != nil && ctx.Err() == nil && time.Since(lastWarning) >= 30*time.Second {
+			slog.Warn("traffic batch not acknowledged; will retry", "error", err)
+			lastWarning = time.Now()
 		}
 	}
+}
+
+func (e *Engine) flushTraffic(ctx context.Context, client pb.ControlClient, flush bool) error {
+	for range e.usage.batchCount(flush) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		batch := e.usage.next()
+		if batch == nil {
+			break
+		}
+		request, cancel := context.WithTimeout(ctx, 8*time.Second)
+		receipt, err := client.ReportTraffic(request, batch)
+		cancel()
+		if err != nil {
+			return err
+		}
+		if !e.usage.acknowledge(receipt) {
+			return errors.New("unexpected traffic receipt")
+		}
+	}
+	return nil
 }
 
 type sharedHandshakeClaims struct {

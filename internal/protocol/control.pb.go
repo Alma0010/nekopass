@@ -96,6 +96,8 @@ func (DiagnosticStatus) EnumDescriptor() ([]byte, []int) {
 
 type TrafficBatch struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Generation    int64                  `protobuf:"varint,3,opt,name=generation,proto3" json:"generation,omitempty"`
+	Sequence      int64                  `protobuf:"varint,4,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	ReportId      []byte                 `protobuf:"bytes,1,opt,name=report_id,json=reportId,proto3" json:"report_id,omitempty"`
 	Deltas        []*TrafficDelta        `protobuf:"bytes,2,rep,name=deltas,proto3" json:"deltas,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -130,6 +132,20 @@ func (x *TrafficBatch) ProtoReflect() protoreflect.Message {
 // Deprecated: Use TrafficBatch.ProtoReflect.Descriptor instead.
 func (*TrafficBatch) Descriptor() ([]byte, []int) {
 	return file_api_control_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *TrafficBatch) GetGeneration() int64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *TrafficBatch) GetSequence() int64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
 }
 
 func (x *TrafficBatch) GetReportId() []byte {
@@ -596,6 +612,7 @@ func (x *RuleUsage) GetTraffic() int64 {
 
 type AgentMessage struct {
 	state                       protoimpl.MessageState `protogen:"open.v1"`
+	TrafficGeneration           int64                  `protobuf:"varint,21,opt,name=traffic_generation,json=trafficGeneration,proto3" json:"traffic_generation,omitempty"`
 	Usage                       []*Usage               `protobuf:"bytes,1,rep,name=usage,proto3" json:"usage,omitempty"`
 	RuleUsage                   []*RuleUsage           `protobuf:"bytes,2,rep,name=rule_usage,json=ruleUsage,proto3" json:"rule_usage,omitempty"`
 	RequestUsers                []int64                `protobuf:"varint,3,rep,packed,name=request_users,json=requestUsers,proto3" json:"request_users,omitempty"`
@@ -648,6 +665,13 @@ func (x *AgentMessage) ProtoReflect() protoreflect.Message {
 // Deprecated: Use AgentMessage.ProtoReflect.Descriptor instead.
 func (*AgentMessage) Descriptor() ([]byte, []int) {
 	return file_api_control_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AgentMessage) GetTrafficGeneration() int64 {
+	if x != nil {
+		return x.TrafficGeneration
+	}
+	return 0
 }
 
 func (x *AgentMessage) GetUsage() []*Usage {
@@ -852,6 +876,7 @@ func (x *PublicIPStatus) GetCheckedUnix() int64 {
 
 type UserPolicy struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
+	QuotaNearLimit     bool                   `protobuf:"varint,12,opt,name=quota_near_limit,json=quotaNearLimit,proto3" json:"quota_near_limit,omitempty"`
 	Id                 int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Enabled            bool                   `protobuf:"varint,2,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	ExpiresUnix        int64                  `protobuf:"varint,3,opt,name=expires_unix,json=expiresUnix,proto3" json:"expires_unix,omitempty"`
@@ -895,6 +920,13 @@ func (x *UserPolicy) ProtoReflect() protoreflect.Message {
 // Deprecated: Use UserPolicy.ProtoReflect.Descriptor instead.
 func (*UserPolicy) Descriptor() ([]byte, []int) {
 	return file_api_control_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UserPolicy) GetQuotaNearLimit() bool {
+	if x != nil {
+		return x.QuotaNearLimit
+	}
+	return false
 }
 
 func (x *UserPolicy) GetId() int64 {
@@ -2019,6 +2051,7 @@ func (x *EgressRule) GetProtocol() string {
 
 type ControlMessage struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
+	TrafficGeneration int64                  `protobuf:"varint,13,opt,name=traffic_generation,json=trafficGeneration,proto3" json:"traffic_generation,omitempty"`
 	Revision          int64                  `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
 	Users             []*UserPolicy          `protobuf:"bytes,2,rep,name=users,proto3" json:"users,omitempty"`
 	Rules             []*Rule                `protobuf:"bytes,3,rep,name=rules,proto3" json:"rules,omitempty"`
@@ -2063,6 +2096,13 @@ func (x *ControlMessage) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ControlMessage.ProtoReflect.Descriptor instead.
 func (*ControlMessage) Descriptor() ([]byte, []int) {
 	return file_api_control_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ControlMessage) GetTrafficGeneration() int64 {
+	if x != nil {
+		return x.TrafficGeneration
+	}
+	return 0
 }
 
 func (x *ControlMessage) GetRevision() int64 {
@@ -4457,8 +4497,12 @@ var File_api_control_proto protoreflect.FileDescriptor
 
 const file_api_control_proto_rawDesc = "" +
 	"\n" +
-	"\x11api/control.proto\x12\vnekopass.v1\"^\n" +
-	"\fTrafficBatch\x12\x1b\n" +
+	"\x11api/control.proto\x12\vnekopass.v1\"\x9a\x01\n" +
+	"\fTrafficBatch\x12\x1e\n" +
+	"\n" +
+	"generation\x18\x03 \x01(\x03R\n" +
+	"generation\x12\x1a\n" +
+	"\bsequence\x18\x04 \x01(\x03R\bsequence\x12\x1b\n" +
 	"\treport_id\x18\x01 \x01(\fR\breportId\x121\n" +
 	"\x06deltas\x18\x02 \x03(\v2\x19.nekopass.v1.TrafficDeltaR\x06deltas\"d\n" +
 	"\fTrafficDelta\x12\x19\n" +
@@ -4490,8 +4534,9 @@ const file_api_control_proto_rawDesc = "" +
 	"\rcharged_bytes\x18\b \x01(\x03R\fchargedBytes\">\n" +
 	"\tRuleUsage\x12\x17\n" +
 	"\arule_id\x18\x01 \x01(\x03R\x06ruleId\x12\x18\n" +
-	"\atraffic\x18\x02 \x01(\x03R\atraffic\"\xcd\a\n" +
-	"\fAgentMessage\x12(\n" +
+	"\atraffic\x18\x02 \x01(\x03R\atraffic\"\xfc\a\n" +
+	"\fAgentMessage\x12-\n" +
+	"\x12traffic_generation\x18\x15 \x01(\x03R\x11trafficGeneration\x12(\n" +
 	"\x05usage\x18\x01 \x03(\v2\x12.nekopass.v1.UsageR\x05usage\x125\n" +
 	"\n" +
 	"rule_usage\x18\x02 \x03(\v2\x16.nekopass.v1.RuleUsageR\truleUsage\x12#\n" +
@@ -4519,9 +4564,10 @@ const file_api_control_proto_rawDesc = "" +
 	"\x0ePublicIPStatus\x12\x12\n" +
 	"\x04ipv4\x18\x01 \x01(\tR\x04ipv4\x12\x12\n" +
 	"\x04ipv6\x18\x02 \x01(\tR\x04ipv6\x12!\n" +
-	"\fchecked_unix\x18\x03 \x01(\x03R\vcheckedUnix\"\xf2\x02\n" +
+	"\fchecked_unix\x18\x03 \x01(\x03R\vcheckedUnix\"\x9c\x03\n" +
 	"\n" +
-	"UserPolicy\x12\x0e\n" +
+	"UserPolicy\x12(\n" +
+	"\x10quota_near_limit\x18\f \x01(\bR\x0equotaNearLimit\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12!\n" +
 	"\fexpires_unix\x18\x03 \x01(\x03R\vexpiresUnix\x12\x1b\n" +
@@ -4661,8 +4707,9 @@ const file_api_control_proto_rawDesc = "" +
 	"\vquota_epoch\x18\x05 \x01(\x03R\n" +
 	"quotaEpoch\x12!\n" +
 	"\fexpires_unix\x18\x06 \x01(\x03R\vexpiresUnix\x12\x1a\n" +
-	"\bprotocol\x18\a \x01(\tR\bprotocol\"\x80\x05\n" +
-	"\x0eControlMessage\x12\x1a\n" +
+	"\bprotocol\x18\a \x01(\tR\bprotocol\"\xaf\x05\n" +
+	"\x0eControlMessage\x12-\n" +
+	"\x12traffic_generation\x18\r \x01(\x03R\x11trafficGeneration\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12-\n" +
 	"\x05users\x18\x02 \x03(\v2\x17.nekopass.v1.UserPolicyR\x05users\x12'\n" +
 	"\x05rules\x18\x03 \x03(\v2\x11.nekopass.v1.RuleR\x05rules\x12+\n" +

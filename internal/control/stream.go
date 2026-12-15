@@ -67,6 +67,7 @@ func (s *StreamServer) Connect(stream pb.Control_ConnectServer) error {
 	timer := time.NewTimer(idleTimeout)
 	defer timer.Stop()
 	var conn reportDB = s.Server.Pool
+	var generation int64
 	var version int32
 	var incremental bool
 	for {
@@ -115,6 +116,9 @@ func (s *StreamServer) Connect(stream pb.Control_ConnectServer) error {
 		if version < 5 {
 			return status.Error(codes.FailedPrecondition, "upgrade Agent to protocol v5 or newer")
 		}
+		if version >= pb.SequencedUsageVersion && report.TrafficGeneration == 0 && generation != 0 {
+			return status.Error(codes.InvalidArgument, "missing traffic generation")
+		}
 		if report.ProtocolVersion != version || !incremental && (len(report.InstanceId) < 16 || len(report.InstanceId) > 128 || len(report.Usage) > 10000 || len(report.RuleUsage) > 100000 || len(report.RequestUsers) > 10000) {
 			return status.Error(codes.InvalidArgument, "invalid report")
 		}
@@ -125,6 +129,7 @@ func (s *StreamServer) Connect(stream pb.Control_ConnectServer) error {
 			}
 			return status.Error(codes.FailedPrecondition, publicOperationError(e))
 		}
+		generation = result.TrafficGeneration
 		if report.ProtocolVersion >= pb.RuleDiagnosticVersion {
 			result.RuleDiagnostic = s.Server.diagnostics.exchange(node.ID, result.Revision, report.RuleDiagnostic)
 		}
@@ -168,9 +173,10 @@ func (s *StreamServer) exchange(ctx context.Context, conn reportDB, nodeID int64
 	return s.exchangeWithCredential(ctx, conn, nodeID, r, "")
 }
 func (s *StreamServer) exchangeWithCredential(ctx context.Context, conn reportDB, nodeID int64, r *pb.AgentMessage, expectedHash string) (*pb.ControlMessage, error) {
+	var generation int64
 	incremental := r.ProtocolVersion >= pb.IncrementalUsageVersion
 	if incremental {
-		if e := recordAgentHeartbeat(ctx, conn, nodeID, r, expectedHash); e != nil {
+		if e := recordAgentHeartbeat(ctx, conn, nodeID, r, expectedHash, &generation); e != nil {
 			return nil, e
 		}
 	}
@@ -184,7 +190,11 @@ func (s *StreamServer) exchangeWithCredential(ctx context.Context, conn reportDB
 			return nil, e
 		}
 	}
-	return s.buildControlSnapshot(ctx, tx, nodeID, r, incremental)
+	out, err := s.buildControlSnapshot(ctx, tx, nodeID, r, incremental)
+	if err == nil {
+		out.TrafficGeneration = generation
+	}
+	return out, err
 }
 
 func acceptLegacyReport(ctx context.Context, tx pgx.Tx, nodeID int64, r *pb.AgentMessage, expectedHash string) error {

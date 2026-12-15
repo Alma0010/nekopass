@@ -12,14 +12,17 @@ import (
 
 const BufferSize = 32 << 10
 
+var ErrUsageFull = errors.New("traffic reporting queue full")
+
 var ErrQuota = errors.New("forwarding is disabled or quota is exhausted")
 
 type Account struct {
-	mu      sync.Mutex
-	policy  *pb.UserPolicy
-	limiter *rate.Limiter
-	active  atomic.Int64
-	ips     map[string]int
+	mu        sync.Mutex
+	policy    *pb.UserPolicy
+	limiter   *rate.Limiter
+	active    atomic.Int64
+	nearLimit atomic.Bool
+	ips       map[string]int
 }
 
 func newAccount() *Account {
@@ -30,6 +33,7 @@ func (a *Account) configure(p *pb.UserPolicy) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.policy = p
+	a.nearLimit.Store(p.GetQuotaNearLimit())
 	if p == nil {
 		return
 	}

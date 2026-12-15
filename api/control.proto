@@ -10,6 +10,8 @@ service Control {
 }
 
 message TrafficBatch {
+  int64 generation = 3;
+  int64 sequence = 4;
   bytes report_id = 1;
   repeated TrafficDelta deltas = 2;
 }
@@ -40,6 +42,7 @@ message Usage {
 }
 message RuleUsage { int64 rule_id = 1; int64 traffic = 2; }
 message AgentMessage {
+  int64 traffic_generation = 21;
   repeated Usage usage = 1;
   repeated RuleUsage rule_usage = 2;
   repeated int64 request_users = 3;
@@ -67,6 +70,7 @@ message PublicIPStatus {
  int64 checked_unix = 3;
 }
 message UserPolicy {
+  bool quota_near_limit = 12;
   int64 id = 1;
   bool enabled = 2;
   int64 expires_unix = 3;
@@ -157,6 +161,7 @@ message EgressRule {
   string protocol = 7;
 }
 message ControlMessage {
+  int64 traffic_generation = 13;
   int64 revision = 1;
   repeated UserPolicy users = 2;
   repeated Rule rules = 3;

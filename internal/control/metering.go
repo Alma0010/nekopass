@@ -49,23 +49,27 @@ func appendMeteringControl(ctx context.Context, tx pgx.Tx, node int64, version i
 		ids = append(ids, u.Id)
 	}
 	if version >= 26 {
-		rows, err = tx.Query(ctx, `SELECT u.id,u.enabled,(u.quota_bytes>=0 AND
- (u.traffic_base_bytes+COALESCE((SELECT sum(charged_bytes) FROM current_grants WHERE user_id=u.id),0)>=u.quota_bytes
- OR ($2 AND u.traffic_base_bytes+COALESCE((SELECT sum(issued-released+unlimited_spent) FROM current_grants WHERE user_id=u.id),0)>u.quota_bytes)))
- FROM user_entitlements u WHERE u.id=ANY($1::bigint[])`, ids, version < pb.IncrementalUsageVersion)
+		rows, err = tx.Query(ctx, `SELECT u.id,u.enabled,u.quota_bytes>=0 AND
+ (balance.remaining<=0 OR ($2 AND u.traffic_base_bytes+COALESCE((SELECT sum(issued-released+unlimited_spent) FROM current_grants WHERE user_id=u.id),0)>u.quota_bytes)),
+ u.quota_bytes>=0 AND balance.remaining BETWEEN 1 AND $3
+ FROM user_entitlements u CROSS JOIN LATERAL (
+ SELECT u.quota_bytes::numeric-u.traffic_base_bytes-COALESCE(sum(charged_bytes),0) AS remaining
+ FROM current_grants WHERE user_id=u.id
+ ) balance WHERE u.id=ANY($1::bigint[])`, ids, version < pb.IncrementalUsageVersion, GrantWindow)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
 			var id int64
-			var enabled, blocked bool
-			if err = rows.Scan(&id, &enabled, &blocked); err != nil {
+			var enabled, blocked, near bool
+			if err = rows.Scan(&id, &enabled, &blocked, &near); err != nil {
 				rows.Close()
 				return err
 			}
 			if u := users[id]; u != nil {
 				u.Enabled = enabled
 				u.QuotaBlocked = blocked
+				u.QuotaNearLimit = near
 				u.MeteringConfigured = true
 			}
 		}
