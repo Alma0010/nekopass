@@ -307,6 +307,27 @@ def cleanup_manager(root, ignored_units=(), dry_run=False):
 
 
 
+def revoke_webssh(service):
+    import fcntl
+    suffix = b' nekopass-webssh:' + service.encode()
+    for name in ['/root/.ssh/authorized_keys', '/etc/ssh/nekopass-webssh.keys']:
+        target = path(name)
+        if not target.exists():
+            continue
+        if target.is_symlink() or target.parent.is_symlink() or not target.is_file():
+            continue
+        lock = path('/run/nekopass-webssh.lock')
+        with open(lock, 'a') as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            old = target.read_bytes()
+            kept = b''.join(x for x in old.splitlines(keepends=True) if not (
+                x.startswith(b'from="127.0.0.1",restrict,pty ssh-ed25519 ') and x.rstrip().endswith(suffix)))
+            if old != kept:
+                with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
+                    f.write(kept)
+                os.replace(f.name, target)
+
+
 def uninstall(requested, *, remote=False):
     services = [requested] if requested else discover()
     users = users_for(services)
@@ -363,6 +384,8 @@ def uninstall(requested, *, remote=False):
                     command('systemctl', 'stop', unit)
                     if states[unit] not in ['masked', 'masked-runtime'] and unit in (service + '.service', service + '-uninstall.path', service + '-update.path'):
                         command('systemctl', 'disable', unit)
+        for service in services:
+            revoke_webssh(service)
         shared_updater = path('/opt/nekopass/bin/nekopass-update')
         for items in plans.values():
             for item in items:

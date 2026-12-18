@@ -5073,8 +5073,9 @@ const file_api_control_proto_rawDesc = "" +
 	"\x14DIAGNOSTIC_OLD_AGENT\x10\n" +
 	"\x12\x13\n" +
 	"\x0fDIAGNOSTIC_BUSY\x10\v\x12\x1f\n" +
-	"\x1bDIAGNOSTIC_PING_UNAVAILABLE\x10\f\"\x04\b\b\x10\b\"\x04\b\t\x10\t2\x80\x03\n" +
+	"\x1bDIAGNOSTIC_PING_UNAVAILABLE\x10\f\"\x04\b\b\x10\b\"\x04\b\t\x10\t2\xc8\x03\n" +
 	"\aControl\x12F\n" +
+	"\fPairTerminal\x12\x1a.nekopass.v1.TerminalFrame\x1a\x1a.nekopass.v1.TerminalFrame\x12F\n" +
 	"\bTerminal\x12\x1a.nekopass.v1.TerminalFrame\x1a\x1a.nekopass.v1.TerminalFrame(\x010\x01\x12E\n" +
 	"\aConnect\x12\x19.nekopass.v1.AgentMessage\x1a\x1b.nekopass.v1.ControlMessage(\x010\x01\x12O\n" +
 	"\x0fReportUninstall\x12\x1c.nekopass.v1.UninstallReport\x1a\x1e.nekopass.v1.UninstallResponse\x12G\n" +
@@ -5190,18 +5191,20 @@ var file_api_control_proto_depIdxs = []int32{
 	41, // 45: nekopass.v1.TLSServerConfig.challenges:type_name -> nekopass.v1.ACMEChallenge
 	38, // 46: nekopass.v1.TLSServerConfig.quic_padding:type_name -> nekopass.v1.QUICPaddingConfig
 	43, // 47: nekopass.v1.Probe.network_counters:type_name -> nekopass.v1.InterfaceTraffic
-	1,  // 48: nekopass.v1.Control.Terminal:input_type -> nekopass.v1.TerminalFrame
-	11, // 49: nekopass.v1.Control.Connect:input_type -> nekopass.v1.AgentMessage
-	7,  // 50: nekopass.v1.Control.ReportUninstall:input_type -> nekopass.v1.UninstallReport
-	2,  // 51: nekopass.v1.Control.ReportTraffic:input_type -> nekopass.v1.TrafficBatch
-	5,  // 52: nekopass.v1.Control.ClaimHandshake:input_type -> nekopass.v1.HandshakeClaim
-	1,  // 53: nekopass.v1.Control.Terminal:output_type -> nekopass.v1.TerminalFrame
-	23, // 54: nekopass.v1.Control.Connect:output_type -> nekopass.v1.ControlMessage
-	8,  // 55: nekopass.v1.Control.ReportUninstall:output_type -> nekopass.v1.UninstallResponse
-	4,  // 56: nekopass.v1.Control.ReportTraffic:output_type -> nekopass.v1.TrafficReceipt
-	6,  // 57: nekopass.v1.Control.ClaimHandshake:output_type -> nekopass.v1.HandshakeReceipt
-	53, // [53:58] is the sub-list for method output_type
-	48, // [48:53] is the sub-list for method input_type
+	1,  // 48: nekopass.v1.Control.PairTerminal:input_type -> nekopass.v1.TerminalFrame
+	1,  // 49: nekopass.v1.Control.Terminal:input_type -> nekopass.v1.TerminalFrame
+	11, // 50: nekopass.v1.Control.Connect:input_type -> nekopass.v1.AgentMessage
+	7,  // 51: nekopass.v1.Control.ReportUninstall:input_type -> nekopass.v1.UninstallReport
+	2,  // 52: nekopass.v1.Control.ReportTraffic:input_type -> nekopass.v1.TrafficBatch
+	5,  // 53: nekopass.v1.Control.ClaimHandshake:input_type -> nekopass.v1.HandshakeClaim
+	1,  // 54: nekopass.v1.Control.PairTerminal:output_type -> nekopass.v1.TerminalFrame
+	1,  // 55: nekopass.v1.Control.Terminal:output_type -> nekopass.v1.TerminalFrame
+	23, // 56: nekopass.v1.Control.Connect:output_type -> nekopass.v1.ControlMessage
+	8,  // 57: nekopass.v1.Control.ReportUninstall:output_type -> nekopass.v1.UninstallResponse
+	4,  // 58: nekopass.v1.Control.ReportTraffic:output_type -> nekopass.v1.TrafficReceipt
+	6,  // 59: nekopass.v1.Control.ClaimHandshake:output_type -> nekopass.v1.HandshakeReceipt
+	54, // [54:60] is the sub-list for method output_type
+	48, // [48:54] is the sub-list for method input_type
 	48, // [48:48] is the sub-list for extension type_name
 	48, // [48:48] is the sub-list for extension extendee
 	0,  // [0:48] is the sub-list for field type_name

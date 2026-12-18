@@ -17,6 +17,16 @@ SOURCE = (ROOT / 'scripts/uninstall-agent.sh').read_text(encoding='utf-8').split
 
 
 class UninstallerTests(unittest.TestCase):
+    def test_webssh_revokes_only_selected_service(self):
+        target = self.root / 'root/.ssh/authorized_keys'
+        target.parent.mkdir(parents=True)
+        prefix = b'from="127.0.0.1",restrict,pty ssh-ed25519 fixture nekopass-webssh:'
+        other = b'ssh-ed25519 existing\n' + prefix + b'nekopass-agent-b\n'
+        target.write_bytes(other + prefix + b'nekopass-agent\n')
+        for _ in range(2):
+            self.module.revoke_webssh('nekopass-agent')
+            self.assertEqual(target.read_bytes(), other)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

@@ -33,6 +33,7 @@ import (
 )
 
 type Server struct {
+	sshAccess       sshAccess
 	terminals       terminalRegistry
 	diagnostics     ruleDiagnostics
 	groupDDNSWake   chan int64
@@ -147,6 +148,8 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("GET /api/v1/admin/updates", s.checkUpdates)
 	api.HandleFunc("GET /api/v1/admin/updates/panel", s.panelUpdateStatus)
 	api.HandleFunc("POST /api/v1/admin/updates/panel", s.updatePanel)
+
+	api.HandleFunc("POST /api/v1/admin/nodes/{id}/terminal/status", s.terminalStatus)
 	api.HandleFunc("GET /api/v1/admin/nodes/{id}/terminal", s.terminal)
 	api.HandleFunc("POST /api/v1/admin/nodes/{id}/update", s.updateNode)
 	api.HandleFunc("PUT /api/v1/admin/settings", s.saveSettings)
@@ -272,6 +275,7 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("DELETE /api/v1/admin/users/{userID}/rule-groups/{id}", s.managedUser(s.deleteGroup))
 
 	root := http.NewServeMux()
+
 	root.HandleFunc("POST /api/v1/login", s.login)
 	root.HandleFunc("GET /api/v1/registration", s.registrationConfig)
 	root.HandleFunc("GET /api/v1/registration/captcha", s.captcha)

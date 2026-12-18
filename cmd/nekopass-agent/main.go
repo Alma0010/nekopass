@@ -31,7 +31,11 @@ func run() error {
 	uninstallTicket := flag.String("uninstall-result", "", "report a managed service uninstall")
 	uninstallError := flag.String("uninstall-error", "", "report a managed uninstall failure")
 	uninstallCheck := flag.Bool("uninstall-check", false, "verify the managed uninstall is still authorized")
+	pair := flag.Bool("pair-webssh", false, "pair the local SSH host key with the HTTPS control endpoint")
 	flag.Parse()
+	if *pair {
+		return agent.PairTerminal(*server, os.Getenv("NEKOPASS_NODE_TOKEN"))
+	}
 	if version != "dev" {
 		release.Version = version
 	}

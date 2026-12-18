@@ -5,6 +5,7 @@ option go_package = "github.com/nekopass/nekopass/internal/protocol";
 message TerminalFrame { bytes data = 1; }
 
 service Control {
+  rpc PairTerminal(TerminalFrame) returns (TerminalFrame);
   rpc Terminal(stream TerminalFrame) returns (stream TerminalFrame);
   rpc Connect(stream AgentMessage) returns (stream ControlMessage);
   rpc ReportUninstall(UninstallReport) returns (UninstallResponse);

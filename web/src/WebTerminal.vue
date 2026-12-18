@@ -4,9 +4,25 @@ import {Terminal} from '@xterm/xterm'
 import {FitAddon} from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 
-const props=defineProps<{id:number,name:string}>()
+import {api} from './api'
+const props=defineProps<{id:number}>()
+const name=ref('节点 '+props.id),ready=ref(false),verified=ref(false)
+async function prepare(){
+ if(location.protocol!=='https:'){status.value='请通过 HTTPS 打开面板';return}
+ try{
+ const state=await api<{name:string,verified:boolean,reason:string}>(`admin/nodes/${props.id}/terminal/status`,'POST',{})
+ if(!screen.value)return
+ name.value=state.name
+ document.title=state.name+' · WebSSH'
+ if(state.reason){status.value=state.reason;return}
+ ready.value=true
+ verified.value=state.verified
+ status.value='请验证面板管理员密码'
+ if(verified.value)connect()
+ }catch{status.value='无法检查节点授权，请确认管理员登录状态'}
+}
 const screen=ref<HTMLElement>()
-const status=ref('请验证面板管理员密码')
+const status=ref('正在检查节点授权…')
 const password=ref('')
 const connected=ref(false)
 let socket:WebSocket|undefined
@@ -25,10 +41,10 @@ function disconnect(){
  password.value=''
  status.value='连接已关闭'
 }
-onMounted(()=>window.addEventListener('pagehide',disconnect))
+onMounted(()=>{window.addEventListener('pagehide',disconnect);void prepare()})
 onBeforeUnmount(()=>{window.removeEventListener('pagehide',disconnect);disconnect()})
 function connect(){
- if(socket||!password.value)return
+ if(socket||(!verified.value&&!password.value))return
  if(location.protocol!=='https:'){status.value='请通过 HTTPS 打开面板';return}
  const ws=new WebSocket('wss://'+location.host+'/api/v1/admin/nodes/'+props.id+'/terminal')
  socket=ws
@@ -38,6 +54,7 @@ function connect(){
  ws.onclose=e=>{
  if(ws!==socket)return
  disconnect()
+ if(e.code===4401){verified.value=false;status.value='请重新验证管理员密码';return}
  status.value=({4401:'管理员密码错误',4403:'主控未授权此节点',4404:'请检查 Agent 授权、SSH 公钥和主机指纹',4429:'终端已达上限'} as Record<number,string>)[e.code]??'连接已结束，请检查授权、HTTPS 和反向代理'
  }
  ws.onopen=()=>{
@@ -75,25 +92,29 @@ function connect(){
  if(ws!==socket)return
  pending+=e.data.byteLength
  if(pending>4194304){disconnect();return}
- status.value='已连接'
+ verified.value=true;status.value='已连接'
  t.write(new Uint8Array(e.data),()=>{pending-=e.data.byteLength})
  }
  }
 }
 </script>
 <template>
+ <main class="terminal-page">
  <div class="ssh-bar"><strong>root · {{ name }}</strong><span role="status">{{status}}</span>
  <el-button v-if="connected" type="danger" plain size="small" @click="disconnect">断开</el-button></div>
- <form v-if="!connected" class="ssh-login" @submit.prevent="connect">
+ <form v-if="ready&&!connected" class="ssh-login" @submit.prevent="connect">
  <p>使用此节点专用的 SSH 密钥登录 root。闲置 10 分钟或连接满 30 分钟将自动断开。</p>
- <el-input v-model="password" type="password" autocomplete="off" aria-label="面板管理员密码" placeholder="面板管理员密码" />
- <el-button native-type="submit" type="primary" :disabled="!password">验证并连接</el-button>
+ <p v-if="!verified">验证成功后，同一登录会话内 15 分钟免重复输入。</p>
+ <el-input v-if="!verified" v-model="password" type="password" autocomplete="off" aria-label="面板管理员密码" placeholder="面板管理员密码" />
+ <el-button native-type="submit" type="primary" :disabled="!verified&&!password">{{verified?'重新连接':'验证并连接'}}</el-button>
  </form>
  <div v-show="connected" ref="screen" class="ssh-screen"></div>
+</main>
 </template>
 <style scoped>
+.terminal-page{box-sizing:border-box;display:flex;flex-direction:column;height:100dvh;padding:12px}
 .ssh-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;overflow-wrap:anywhere}
 .ssh-bar span,.ssh-login p{color:var(--el-text-color-secondary);font-size:13px}
 .ssh-login{display:grid;gap:16px;margin:4vh auto;max-width:390px;line-height:1.7}
-.ssh-screen{background:#11151b;padding:10px;border-radius:8px;height:60dvh;overflow:hidden}
+.ssh-screen{background:#11151b;padding:10px;border-radius:8px;flex:1;min-height:0;overflow:hidden}
 </style>

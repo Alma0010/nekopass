@@ -58,7 +58,7 @@ func terminalKey(dir string, id int64) (ssh.Signer, ssh.PublicKey, error) {
 }
 
 func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
-	dir := os.Getenv("NEKOPASS_WEBSSH_DIR")
+	dir := s.sshDir()
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	cookie, ce := r.Cookie(s.sessionCookieName(r))
 	if !s.requestHTTPS(r) || !terminalOrigin(r) || ce != nil || cookie.Value == "" || err != nil || id <= 0 || !current(r).IsAdmin || !filepath.IsAbs(dir) {
@@ -86,19 +86,28 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer clear(pwd)
-	select {
-	case s.loginWorkers <- struct{}{}:
-	default:
-		return
-	}
-	ok := typ == websocket.MessageText && len(pwd) >= 12 && len(pwd) <= 72 && bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), pwd) == nil
-	clear(pwd)
-	<-s.loginWorkers
-	if !ok {
-		log.Warn("WebSSH reauthentication failed")
-		ws.Close(4401, "验证失败")
-		return
+	key := s.verificationKey(r)
+	fresh := len(pwd) != 0
+	if !fresh {
+		if typ != websocket.MessageText || !s.sshAccess.recent(key, time.Now(), false) {
+			ws.Close(4401, "请验证管理员密码")
+			return
+		}
+	} else {
+		defer clear(pwd)
+		select {
+		case s.loginWorkers <- struct{}{}:
+		default:
+			return
+		}
+		ok := typ == websocket.MessageText && len(pwd) >= 12 && len(pwd) <= 72 && bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), pwd) == nil
+		clear(pwd)
+		<-s.loginWorkers
+		if !ok {
+			log.Warn("WebSSH reauthentication failed")
+			ws.Close(4401, "验证失败")
+			return
+		}
 	}
 	signer, host, err := terminalKey(dir, id)
 	if err != nil {
@@ -171,6 +180,9 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.SetDeadline(time.Time{})
+	if fresh {
+		s.sshAccess.recent(key, time.Now(), true)
+	}
 	log.Info("WebSSH opened", "login", "root")
 	go func() {
 		ticker := time.NewTicker(25 * time.Second)

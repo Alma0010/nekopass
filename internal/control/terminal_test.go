@@ -214,6 +214,33 @@ func TestTerminalEndToEnd(t *testing.T) {
 	if e != nil || string(data) != "A" {
 		t.Fatal(e, string(data))
 	}
+	second, err := dial(f.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.CloseNow()
+	if err = second.Write(ctx, websocket.MessageText, nil); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		nonce := f.s.terminals.offer(id)
+		if nonce != "" {
+			attachTerminalPeer(t, ctx, f.s, nonce, token, host, client)
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err = second.Write(ctx, websocket.MessageBinary, []byte{0, 66}); err != nil {
+		t.Fatal(err)
+	}
+	_, again, err := second.Read(ctx)
+	if err != nil || string(again) != "B" {
+		t.Fatal("reuse", err)
+	}
 	if _, e = f.p.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", f.admin); e != nil {
 		t.Fatal(e)
 	}
@@ -271,4 +298,40 @@ func attachTerminalPeer(t *testing.T, ctx context.Context, s *Server, nonce, tok
 			}
 		}
 	}()
+}
+
+func TestTerminalGrace(t *testing.T) {
+	var a sshAccess
+	now := time.Now()
+	if a.recent("one", now, false) || !a.recent("one", now, true) || a.recent("two", now, false) || !a.recent("one", now.Add(14*time.Minute), false) || a.recent("one", now.Add(15*time.Minute), false) {
+		t.Fatal("grace scope or expiry")
+	}
+	route, ok := resolvePage("/admin/nodes/14/terminal")
+	if !ok || !route.admin || route.nodeID != 14 || route.file != "admin_node_terminal" {
+		t.Fatal("terminal route")
+	}
+}
+func TestTerminalPair(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix modes")
+	}
+	s := New(nil)
+	t.Setenv("NEKOPASS_WEBSSH_DIR", t.TempDir())
+	a, _ := testSSHKey(t)
+	b, _ := testSSHKey(t)
+	key, e := s.provisionTerminal(1, a.PublicKey())
+	if e != nil {
+		t.Fatal(e)
+	}
+	same, e := s.provisionTerminal(1, a.PublicKey())
+	if e != nil || same != key {
+		t.Fatal("pairing not idempotent")
+	}
+	if _, e = s.provisionTerminal(1, b.PublicKey()); e == nil {
+		t.Fatal("host replaced")
+	}
+	other, e := s.provisionTerminal(2, b.PublicKey())
+	if e != nil || other == key {
+		t.Fatal("key reuse")
+	}
 }

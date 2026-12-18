@@ -4,18 +4,6 @@ import { ref, reactive, watch,computed,onMounted,onUnmounted } from 'vue'
 import {consumeCreateIntent} from './page'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, APIError, type Node, type NodeDeleteResult, type NodeInput, type NodeGroup,type NodeGroupMember } from './api'
-import {defineAsyncComponent} from 'vue'
-const WebTerminal=defineAsyncComponent(()=>import('./WebTerminal.vue'))
-const terminals=ref<{id:number,name:string}[]>([])
-const activeTerminal=ref(0)
-function openTerminal(n:Node){
- if(!terminals.value.some(t=>t.id===n.id))terminals.value.push({id:n.id,name:n.name})
- activeTerminal.value=n.id
-}
-function closeTerminal(id:string|number){
- terminals.value=terminals.value.filter(t=>t.id!==Number(id))
- if(activeTerminal.value===Number(id))activeTerminal.value=terminals.value.at(-1)?.id??0
-}
 import Icon from './Icon.vue'
 import TableSettings from './TableSettings.vue'
 import { useTableLayout, type DataColumn, type SortableTable } from './table-layout'
@@ -381,17 +369,17 @@ function runBatch(action:string){
        <template v-else-if="column.id === 'active_connections'">{{ row.active_connections }}</template>
       </template>
      </el-table-column>
-     <el-table-column fixed="right" class-name="table-actions" label="操作" width="196" :resizable="false">
+     <el-table-column fixed="right" class-name="table-actions" label="操作" :width="nodes.some(n=>n.uninstall_status || (n.bound&&!n.enabled&&!n.uninstall_supported))?306:272" :resizable="false">
       <template #default="{row}">
-       <div class="layout-actions node-row-actions">
-        <el-button link type="primary" :disabled="!row.online || !row.enabled" @click="openTerminal(row)">终端</el-button>
-        <el-button link type="primary" @click="installation(row.id)">安装命令</el-button>
-        <el-button link type="primary" @click="editNode(row)">编辑</el-button>
-        <el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ddns`">DDNS</el-button>
-        <el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ip-recovery`">自动换 IP</el-button>
-        <el-button link type="primary" :loading="updatingNode===row.id" :disabled="nodeActionInProgress || !row.online || !!row.uninstall_status || ['queued','running'].includes(row.update_status?.state || '')" @click="updateNode(row)">更新</el-button>
-        <el-button v-if="row.uninstall_status?.state!=='queued'" link type="danger" :loading="removingNode===row.id" :disabled="nodeActionInProgress" @click="removeNode(row)">{{row.uninstall_status?.state==='failed'?'重试卸载':'卸载'}}</el-button>
-        <el-button v-if="row.uninstall_status || (row.bound&&!row.enabled&&!row.uninstall_supported)" link type="danger" :disabled="nodeActionInProgress" @click="removeNode(row,true)">仅删除面板记录</el-button>
+       <div class="node-row-actions">
+        <el-tooltip content="终端" :show-after="250" placement="top"><span><el-button link type="primary" :disabled="!row.online || !row.enabled" tag="a" target="_blank" rel="noopener noreferrer" :href="row.online && row.enabled ? `/admin/nodes/${row.id}/terminal` : undefined" aria-label="终端"><Icon name="terminal" /></el-button></span></el-tooltip>
+        <el-tooltip content="安装命令" :show-after="250" placement="top"><span><el-button link type="primary" @click="installation(row.id)" aria-label="安装命令"><Icon name="download" /></el-button></span></el-tooltip>
+        <el-tooltip content="编辑" :show-after="250" placement="top"><span><el-button link type="primary" @click="editNode(row)" aria-label="编辑"><Icon name="edit" /></el-button></span></el-tooltip>
+        <el-tooltip content="DDNS" :show-after="250" placement="top"><span><el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ddns`" aria-label="DDNS"><Icon name="globe" /></el-button></span></el-tooltip>
+        <el-tooltip content="自动换 IP" :show-after="250" placement="top"><span><el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ip-recovery`" aria-label="自动换 IP"><Icon name="switch" /></el-button></span></el-tooltip>
+        <el-tooltip content="更新" :show-after="250" placement="top"><span><el-button link type="primary" :loading="updatingNode===row.id" :disabled="nodeActionInProgress || !row.online || !!row.uninstall_status || ['queued','running'].includes(row.update_status?.state || '')" @click="updateNode(row)" aria-label="更新"><Icon name="refresh" /></el-button></span></el-tooltip>
+        <el-tooltip v-if="row.uninstall_status?.state!=='queued'" :content="row.uninstall_status?.state==='failed'?'重试卸载':'卸载'" :show-after="250" placement="top"><span><el-button link type="danger" :loading="removingNode===row.id" :disabled="nodeActionInProgress" @click="removeNode(row)" :aria-label="row.uninstall_status?.state==='failed'?'重试卸载':'卸载'"><Icon name="uninstall" /></el-button></span></el-tooltip>
+        <el-tooltip v-if="row.uninstall_status || (row.bound&&!row.enabled&&!row.uninstall_supported)" content="仅删除面板记录" :show-after="250" placement="top"><span><el-button link type="danger" :disabled="nodeActionInProgress" @click="removeNode(row,true)" aria-label="仅删除面板记录"><Icon name="delete" /></el-button></span></el-tooltip>
        </div>
       </template>
      </el-table-column>
@@ -428,19 +416,12 @@ function runBatch(action:string){
  <div class="form-grid group-health-fields"><el-form-item label="探测间隔（秒）"><el-input-number v-model="groupForm.health_interval_seconds" :min="2" :max="60"/></el-form-item><el-form-item label="连续失败次数"><el-input-number v-model="groupForm.health_failures" :min="1" :max="20"/></el-form-item><el-form-item label="连续恢复次数"><el-input-number v-model="groupForm.health_successes" :min="1" :max="20"/></el-form-item></div>
  <el-form-item label="显示顺序"><el-input-number v-model="groupForm.sort_order" /></el-form-item><el-form-item label="启用节点组"><el-switch v-model="groupForm.enabled" /></el-form-item></el-form><template #footer><el-button @click="groupDialog = false">取消</el-button><el-button type="primary" :loading="busy" @click="saveGroup">保存节点组</el-button></template></el-dialog>
  
-<el-dialog :model-value="!!activeTerminal" title="WebSSH" width="min(1080px, 96vw)" top="5vh" :close-on-click-modal="false" :close-on-press-escape="false" @close="activeTerminal=0" :show-close="false">
- <template #header><div class="layout-actions"><strong>WebSSH</strong><el-button link @click="activeTerminal=0">最小化</el-button><el-button link type="danger" @click="terminals=[];activeTerminal=0">全部断开</el-button></div></template>
- <el-tabs v-model="activeTerminal" closable @tab-remove="closeTerminal">
- <el-tab-pane v-for="t in terminals" :key="t.id" :label="t.name" :name="t.id"><WebTerminal v-bind="t" /></el-tab-pane>
- </el-tabs>
-</el-dialog>
-<el-button v-if="terminals.length && !activeTerminal" type="primary" style="position:fixed;right:24px;bottom:24px;z-index:100" @click="activeTerminal=terminals[0].id">WebSSH ({{terminals.length}})</el-button>
 <el-dialog v-model="installDialog" title="节点一键安装命令" width="780px" class="managed-form-dialog" @closed="installCommand=''">
  <div class="layout-stack node-dialog-stack">
   <p>在节点服务器上以 root 运行。命令已包含面板地址、主控端口、此节点密钥和连接方式。</p>
   <p v-if="installExisting" class="field-tip">重复执行会覆盖程序和连接配置，连接信息不变时保留原状态。服务器完全重建后，可使用原密钥恢复此节点；旧服务器应已离线，主控与节点均需支持状态恢复。无法确认用量的旧流量授权会按已消耗处理。</p>
   <p v-else class="field-tip">wget 下载脚本后由 bash 执行；命令可重复使用，更换节点密钥后重新复制。</p>
-  <el-input :model-value="installCommand" type="textarea" :rows="6" readonly class="install-command" />
+ <el-input :model-value="installCommand" type="textarea" :rows="6" readonly class="install-command" />
   <p class="field-tip">下载源、版本、主控地址和连接方式来自 <a class="text-link" href="/admin/settings">系统设置</a>。管理 API 密钥不会下发到节点。</p>
  </div>
  <template #footer><el-button @click="installDialog=false">关闭</el-button><el-button type="primary" @click="copyInstall">复制安装命令</el-button></template>
@@ -464,9 +445,13 @@ function runBatch(action:string){
 }
 
 .node-selection,
-.node-row-actions {
-  column-gap: 6px;
-}
+.node-row-actions {display:flex;flex-wrap:nowrap;align-items:center;gap:2px;overflow-x:auto}
+.node-row-actions span {display:inline-flex}
+.node-row-actions .el-button {width:32px;height:34px;border-radius:7px;margin:0;padding:0}
+.node-row-actions .ui-icon {width:18px;height:18px}
+.node-row-actions .el-button:not(.is-disabled):is(:hover,:focus-visible) {background:var(--el-fill-color)}
+.node-row-actions .el-button--danger:not(.is-disabled):hover {background:var(--el-color-danger-light-9)}
+@media(pointer:coarse){.node-row-actions .el-button{height:42px}}
 
 .node-filter-tip,
 .node-dialog-stack > p {

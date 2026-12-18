@@ -13,9 +13,9 @@ write_uninstaller_payload() { return 1; }
 
 SERVER=''; TOKEN=''; TOKEN_FILE=''; PANEL_URL=''; INSTALL_TOKEN=''
 DOWNLOAD_BASE='https://github.com/Alma0010/nekopass/releases/download'
-VERSION='v0.25.0'; ARCH='auto'; BINARY_URL=''; BINARY_SHA256=''
+VERSION='v0.26.1'; ARCH='auto'; BINARY_URL=''; BINARY_SHA256=''
 SERVICE='nekopass-agent'
-NO_START=0; DRY_RUN=0; WORK=''; CHANGED=0; WAS_ACTIVE=0; WAS_ENABLED=0; STATE_BACKUP=''; RESET_STATE=0
+WEBSSH=1; NO_START=0; DRY_RUN=0; WORK=''; CHANGED=0; WAS_ACTIVE=0; WAS_ENABLED=0; STATE_BACKUP=''; RESET_STATE=0
 usage() {
  cat <<'HELP'
 Nekopass Agent installer (Linux + systemd, run as root)
@@ -38,6 +38,7 @@ Legacy installation credential (compatibility only):
       --binary-url URL        Override architecture binary download URL
       --sha256 HEX            Pin a trusted digest for a custom build
       --service-name NAME     Default nekopass-agent; isolated suffix allowed
+      --no-webssh             Skip SSH pairing
       --no-start              Install files only; do not enable/start the service
       --dry-run               Print non-secret plan; no downloads or changes
   -h, --help                  Show this help
@@ -83,6 +84,7 @@ while (($#)); do
   --binary-url) need_value "$@"; BINARY_URL=$2; shift 2;;
   --service-name) need_value "$@"; SERVICE=$2; shift 2;;
   --upgrade) shift;; # Compatibility with old copied commands; installation is automatic.
+  --no-webssh) WEBSSH=0; shift;;
   --no-start) NO_START=1; shift;;
   --dry-run) DRY_RUN=1; shift;;
   *) die "Unknown option: $1 (use --help)";;
@@ -333,6 +335,79 @@ if ((RESET_STATE)); then
 fi
 install -m 755 "$WORK/agent" "$BIN"
 printf 'NEKOPASS_SERVER=%s\nNEKOPASS_NODE_TOKEN=%s\n' "$SERVER" "$TOKEN" > "$WORK/agent.env"
+pair_webssh() {
+ local port key
+ [[ "$SERVER" == https://* ]] || return 1
+ port=$(sshd -T -C user=root,addr=127.0.0.1,host=localhost | awk '$1=="port"&&!p {p=$2} END{print p}') || return 1
+ [[ "$port" =~ ^[0-9]{1,5}$ ]] || return 1
+ key=$(NEKOPASS_WEBSSH_PORT="$port" NEKOPASS_NODE_TOKEN="$TOKEN" "$BIN" --server "$SERVER" --pair-webssh) || return 1
+ python3 -I - "$SERVICE" "$key" "$port" <<'PY_WEBSSH' || return 1
+import base64,fcntl,os,pathlib,re,subprocess,sys,tempfile
+from pathlib import Path
+service,key,port=sys.argv[1:]
+assert re.fullmatch(r'nekopass-agent(?:-[a-z0-9]{1,16})?',service)
+if not re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/]{68}',key):raise ValueError('Invalid SSH key')
+assert base64.b64decode(key.split()[1])[:19]==b'\0\0\0\x0bssh-ed25519\0\0\0\x20'
+def run(*args):
+ return subprocess.check_output(args,text=True,stderr=subprocess.DEVNULL)
+def config(addr):
+ return run('sshd','-T','-C','user=root,addr='+addr+',host=localhost')
+def replace(p,data,mode):
+ with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as f:
+  os.fchmod(f.fileno(),mode)
+  f.write(data)
+ os.replace(f.name,p)
+def check(p):
+ st=p.lstat()
+ assert not p.is_symlink() and st.st_uid==0 and not st.st_mode&0o022
+lock=os.open('/run/nekopass-webssh.lock',os.O_CREAT|os.O_NOFOLLOW|os.O_RDWR,0o600)
+fcntl.flock(lock,fcntl.LOCK_EX)
+ip='127.0.0.1'
+cfg=config(ip)
+assert 'permitrootlogin no\n' not in cfg and 'permitrootlogin forced-commands-only' not in cfg
+assert str(int(port))==port and 0<int(port)<65536
+home=Path('/root/.ssh')
+home.mkdir(mode=0o700,exist_ok=True)
+check(home)
+special='authorizedkeysfile /etc/ssh/nekopass-webssh.keys'
+enable='pubkeyauthentication no\n' in cfg
+if enable or special in cfg:
+ target=Path('/etc/ssh/nekopass-webssh.keys')
+else:
+ assert 'authorizedkeysfile .ssh/authorized_keys' in cfg.splitlines() or any(x.startswith('authorizedkeysfile .ssh/authorized_keys ') for x in cfg.splitlines())
+ target=home/'authorized_keys'
+if target.exists() or target.is_symlink():check(target)
+old=target.read_bytes() if target.exists() else b''
+tag=b' nekopass-webssh:'+service.encode()
+entry=b'from="127.0.0.1",restrict,pty '+key.encode()+tag+b'\n'
+keep=b''.join(x for x in old.splitlines(keepends=True) if not (x.startswith(b'from="127.0.0.1",restrict,pty ssh-ed25519 ') and x.rstrip().endswith(tag)))
+new=keep+(b'\n' if keep and not keep.endswith(b'\n') else b'')+entry
+if new!=old:replace(target,new,0o600)
+if enable:
+ p=Path('/etc/ssh/sshd_config')
+ check(p)
+ before=p.read_bytes()
+ extra=b'\n# Nekopass WebSSH loopback\nMatch User root Address 127.0.0.1\n    PubkeyAuthentication yes\n    AuthorizedKeysFile /etc/ssh/nekopass-webssh.keys\n'
+ assert extra not in before
+ outside=config('192.0.2.1')
+ mode=p.stat().st_mode&0o777
+ unit=next(u for u in ['ssh','sshd'] if subprocess.call(['systemctl','is-active','--quiet',u])==0)
+ try:
+  replace(p,before+extra,mode)
+  run('sshd','-t')
+  assert config('192.0.2.1')==outside and special in config(ip) and 'pubkeyauthentication yes\n' in config(ip)
+  run('systemctl','reload',unit)
+ except:
+  replace(p,before,mode)
+  replace(target,old,0o600)
+  raise
+
+PY_WEBSSH
+ printf 'NEKOPASS_WEBSSH_PORT=%s\n' "$port" >> "$WORK/agent.env"
+}
+if ((WEBSSH)); then
+ pair_webssh || log 'WebSSH pairing failed. Check HTTPS, host keys and local sshd. Forwarding installation will continue.'
+fi
 install -m 600 "$WORK/agent.env" "$ENV_FILE"
 cat > "$WORK/agent.service" <<UNIT
 [Unit]
@@ -411,7 +486,8 @@ TimeoutStartSec=240
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectHome=true
+ProtectHome=tmpfs
+BindPaths=-/root/.ssh
 UNIT
 cat > "$WORK/uninstall.path" <<UNIT
 [Unit]

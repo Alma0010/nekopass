@@ -19,6 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	Control_PairTerminal_FullMethodName    = "/nekopass.v1.Control/PairTerminal"
 	Control_Terminal_FullMethodName        = "/nekopass.v1.Control/Terminal"
 	Control_Connect_FullMethodName         = "/nekopass.v1.Control/Connect"
 	Control_ReportUninstall_FullMethodName = "/nekopass.v1.Control/ReportUninstall"
@@ -30,6 +31,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ControlClient interface {
+	PairTerminal(ctx context.Context, in *TerminalFrame, opts ...grpc.CallOption) (*TerminalFrame, error)
 	Terminal(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TerminalFrame, TerminalFrame], error)
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControlMessage], error)
 	ReportUninstall(ctx context.Context, in *UninstallReport, opts ...grpc.CallOption) (*UninstallResponse, error)
@@ -43,6 +45,16 @@ type controlClient struct {
 
 func NewControlClient(cc grpc.ClientConnInterface) ControlClient {
 	return &controlClient{cc}
+}
+
+func (c *controlClient) PairTerminal(ctx context.Context, in *TerminalFrame, opts ...grpc.CallOption) (*TerminalFrame, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TerminalFrame)
+	err := c.cc.Invoke(ctx, Control_PairTerminal_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *controlClient) Terminal(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TerminalFrame, TerminalFrame], error) {
@@ -105,6 +117,7 @@ func (c *controlClient) ClaimHandshake(ctx context.Context, in *HandshakeClaim, 
 // All implementations must embed UnimplementedControlServer
 // for forward compatibility.
 type ControlServer interface {
+	PairTerminal(context.Context, *TerminalFrame) (*TerminalFrame, error)
 	Terminal(grpc.BidiStreamingServer[TerminalFrame, TerminalFrame]) error
 	Connect(grpc.BidiStreamingServer[AgentMessage, ControlMessage]) error
 	ReportUninstall(context.Context, *UninstallReport) (*UninstallResponse, error)
@@ -120,6 +133,9 @@ type ControlServer interface {
 // pointer dereference when methods are called.
 type UnimplementedControlServer struct{}
 
+func (UnimplementedControlServer) PairTerminal(context.Context, *TerminalFrame) (*TerminalFrame, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PairTerminal not implemented")
+}
 func (UnimplementedControlServer) Terminal(grpc.BidiStreamingServer[TerminalFrame, TerminalFrame]) error {
 	return status.Errorf(codes.Unimplemented, "method Terminal not implemented")
 }
@@ -154,6 +170,24 @@ func RegisterControlServer(s grpc.ServiceRegistrar, srv ControlServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&Control_ServiceDesc, srv)
+}
+
+func _Control_PairTerminal_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TerminalFrame)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServer).PairTerminal(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Control_PairTerminal_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServer).PairTerminal(ctx, req.(*TerminalFrame))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _Control_Terminal_Handler(srv interface{}, stream grpc.ServerStream) error {
@@ -231,6 +265,10 @@ var Control_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "nekopass.v1.Control",
 	HandlerType: (*ControlServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "PairTerminal",
+			Handler:    _Control_PairTerminal_Handler,
+		},
 		{
 			MethodName: "ReportUninstall",
 			Handler:    _Control_ReportUninstall_Handler,
