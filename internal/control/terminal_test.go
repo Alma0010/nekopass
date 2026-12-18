@@ -1,0 +1,219 @@
+package control
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/ssh"
+)
+
+func TestTerminalScope(t *testing.T) {
+	r := httptest.NewRequest("GET", "https://panel.example/api", nil)
+	for _, o := range []string{"", "http://panel.example", "https://evil.example", "https://panel.example:8080", "null"} {
+		r.Header.Set("Origin", o)
+		if terminalOrigin(r) {
+			t.Fatal(o)
+		}
+	}
+	r.Header.Set("Origin", "https://panel.example")
+	if !terminalOrigin(r) {
+		t.Fatal("same origin denied")
+	}
+	r.Header.Set("Authorization", "Bearer test")
+	if terminalOrigin(r) {
+		t.Fatal("API key accepted")
+	}
+	var reg terminalRegistry
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, closeSession := reg.open(ctx, 1)
+	defer closeSession()
+	if reg.offer(2) != "" {
+		t.Fatal("wrong recipient")
+	}
+	key := reg.offer(1)
+	if len(key) != 64 || reg.claim(2, key) != nil || reg.claim(1, key) == nil || reg.claim(1, key) != nil {
+		t.Fatal("nonce reuse")
+	}
+	_, stop := reg.open(ctx, 1)
+	defer stop()
+	key = reg.offer(1)
+	cancel()
+	if reg.claim(1, key) != nil {
+		t.Fatal("expired terminal")
+	}
+	var buf bytes.Buffer
+	for _, frame := range [][]byte{nil, {0}, {1, 0, 0, 0, 0}, {1, 255, 255, 1, 1}, {3, 4}, make([]byte, 32770)} {
+		if terminalInput(frame, &buf, nil) == nil {
+			t.Fatal("invalid frame")
+		}
+	}
+	if terminalInput([]byte{0, 3}, &buf, nil) != nil || buf.String() != "\x03" {
+		t.Fatal("control key")
+	}
+}
+func testSSHKey(t *testing.T) (ssh.Signer, []byte) {
+	t.Helper()
+	_, priv, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s, e := ssh.NewSignerFromKey(priv)
+	if e != nil {
+		t.Fatal(e)
+	}
+	block, e := ssh.MarshalPrivateKey(priv, "test")
+	if e != nil {
+		t.Fatal(e)
+	}
+	return s, pem.EncodeToMemory(block)
+}
+func terminalPeer(c net.Conn, host, client ssh.Signer) error {
+	defer c.Close()
+	cfg := &ssh.ServerConfig{PublicKeyCallback: func(m ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
+		if m.User() != "root" || !bytes.Equal(k.Marshal(), client.PublicKey().Marshal()) {
+			return nil, os.ErrPermission
+		}
+		return nil, nil
+	}}
+	cfg.AddHostKey(host)
+	sc, chans, reqs, e := ssh.NewServerConn(c, cfg)
+	if e != nil {
+		return e
+	}
+	defer sc.Close()
+	go ssh.DiscardRequests(reqs)
+	ch, ok := <-chans
+	if !ok || ch.ChannelType() != "session" {
+		return io.EOF
+	}
+	channel, requests, e := ch.Accept()
+	if e != nil {
+		return e
+	}
+	for r := range requests {
+		r.Reply(r.Type == "pty-req" || r.Type == "shell", nil)
+		if r.Type == "shell" {
+			go ssh.DiscardRequests(requests)
+			_, e = io.Copy(channel, channel)
+			return e
+		}
+	}
+	return io.EOF
+}
+func TestTerminalPin(t *testing.T) {
+	host, _ := testSSHKey(t)
+	client, _ := testSSHKey(t)
+	for _, pin := range []ssh.Signer{client, host} {
+		l, e := net.Listen("tcp", "127.0.0.1:0")
+		if e != nil {
+			t.Fatal(e)
+		}
+		go func() {
+			c, e := l.Accept()
+			if e == nil {
+				terminalPeer(c, host, client)
+			}
+		}()
+		c, e := ssh.Dial("tcp", l.Addr().String(), terminalConfig(client, pin.PublicKey()))
+		l.Close()
+		if c != nil {
+			c.Close()
+		}
+		if (e == nil) != (pin == host) {
+			t.Fatal("host pin result", e)
+		}
+	}
+}
+func TestTerminalEndToEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix file modes")
+	}
+	f := newSecurityFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	id := int64(0)
+	if e := f.p.QueryRow(ctx, "INSERT INTO nodes(name,token_hash,enabled) VALUES($1,$2,true) RETURNING id", Secret(), Secret()).Scan(&id); e != nil {
+		t.Fatal(e)
+	}
+	pwd := Secret()
+	hash, e := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.MinCost)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = f.p.Exec(ctx, "UPDATE users SET password_hash=$1 WHERE id=$2", string(hash), f.admin); e != nil {
+		t.Fatal(e)
+	}
+	dir := t.TempDir()
+	t.Setenv("NEKOPASS_WEBSSH_DIR", dir)
+	base := filepath.Join(dir, fmt.Sprint(id))
+	host, _ := testSSHKey(t)
+	client, key := testSSHKey(t)
+	for suffix, data := range map[string][]byte{".key": key, ".host": ssh.MarshalAuthorizedKey(host.PublicKey())} {
+		if e = os.WriteFile(base+suffix, data, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	srv := httptest.NewTLSServer(f.h)
+	defer srv.Close()
+	dial := func(uid int64) (*websocket.Conn, error) {
+		hdr := http.Header{"Origin": {srv.URL}, "Cookie": {"nekopass_session=" + f.tokens[uid]}}
+		ws, _, e := websocket.Dial(ctx, fmt.Sprintf("wss%s/api/v1/admin/nodes/%d/terminal", srv.URL[5:], id), &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: hdr})
+		return ws, e
+	}
+	if w, e := dial(f.user); e == nil {
+		w.CloseNow()
+		t.Fatal("non-admin connection")
+	}
+	w, e := dial(f.admin)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer w.CloseNow()
+	if e = w.Write(ctx, websocket.MessageText, []byte(pwd)); e != nil {
+		t.Fatal(e)
+	}
+	for {
+		nonce := f.s.terminals.offer(id)
+		if nonce != "" {
+			req := f.s.terminals.claim(id, nonce)
+			go terminalPeer(req.pipe, host, client)
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if e = w.Write(ctx, websocket.MessageBinary, []byte{0, 65}); e != nil {
+		t.Fatal(e)
+	}
+	_, data, e := w.Read(ctx)
+	if e != nil || string(data) != "A" {
+		t.Fatal(e, string(data))
+	}
+	if _, e = f.p.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", f.admin); e != nil {
+		t.Fatal(e)
+	}
+	_, _, e = w.Read(ctx)
+	if e == nil || ctx.Err() != nil {
+		t.Fatal("session did not terminate on logout")
+	}
+}

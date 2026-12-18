@@ -45,6 +45,7 @@ export default defineConfig({
       {
         text: '节点与线路',
         items: [
+          { text: 'WebSSH 终端', link: '/guide/webssh' },
           { text: '节点与节点组 / DDNS', link: '/guide/nodes' },
           { text: '节点中转', link: '/guide/tunnel' },
           { text: 'TLS 入站 / SNI 分流', link: '/security/tls-inbound' },

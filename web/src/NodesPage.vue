@@ -4,6 +4,18 @@ import { ref, reactive, watch,computed,onMounted,onUnmounted } from 'vue'
 import {consumeCreateIntent} from './page'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, APIError, type Node, type NodeDeleteResult, type NodeInput, type NodeGroup,type NodeGroupMember } from './api'
+import {defineAsyncComponent} from 'vue'
+const WebTerminal=defineAsyncComponent(()=>import('./WebTerminal.vue'))
+const terminals=ref<{id:number,name:string}[]>([])
+const activeTerminal=ref(0)
+function openTerminal(n:Node){
+ if(!terminals.value.some(t=>t.id===n.id))terminals.value.push({id:n.id,name:n.name})
+ activeTerminal.value=n.id
+}
+function closeTerminal(id:string|number){
+ terminals.value=terminals.value.filter(t=>t.id!==Number(id))
+ if(activeTerminal.value===Number(id))activeTerminal.value=terminals.value.at(-1)?.id??0
+}
 import Icon from './Icon.vue'
 import TableSettings from './TableSettings.vue'
 import { useTableLayout, type DataColumn, type SortableTable } from './table-layout'
@@ -372,6 +384,7 @@ function runBatch(action:string){
      <el-table-column fixed="right" class-name="table-actions" label="操作" width="196" :resizable="false">
       <template #default="{row}">
        <div class="layout-actions node-row-actions">
+        <el-button link type="primary" :disabled="!row.online || !row.enabled" @click="openTerminal(row)">终端</el-button>
         <el-button link type="primary" @click="installation(row.id)">安装命令</el-button>
         <el-button link type="primary" @click="editNode(row)">编辑</el-button>
         <el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ddns`">DDNS</el-button>
@@ -415,6 +428,13 @@ function runBatch(action:string){
  <div class="form-grid group-health-fields"><el-form-item label="探测间隔（秒）"><el-input-number v-model="groupForm.health_interval_seconds" :min="2" :max="60"/></el-form-item><el-form-item label="连续失败次数"><el-input-number v-model="groupForm.health_failures" :min="1" :max="20"/></el-form-item><el-form-item label="连续恢复次数"><el-input-number v-model="groupForm.health_successes" :min="1" :max="20"/></el-form-item></div>
  <el-form-item label="显示顺序"><el-input-number v-model="groupForm.sort_order" /></el-form-item><el-form-item label="启用节点组"><el-switch v-model="groupForm.enabled" /></el-form-item></el-form><template #footer><el-button @click="groupDialog = false">取消</el-button><el-button type="primary" :loading="busy" @click="saveGroup">保存节点组</el-button></template></el-dialog>
  
+<el-dialog :model-value="!!activeTerminal" title="WebSSH" width="min(1080px, 96vw)" top="5vh" :close-on-click-modal="false" :close-on-press-escape="false" @close="activeTerminal=0" :show-close="false">
+ <template #header><div class="layout-actions"><strong>WebSSH</strong><el-button link @click="activeTerminal=0">最小化</el-button><el-button link type="danger" @click="terminals=[];activeTerminal=0">全部断开</el-button></div></template>
+ <el-tabs v-model="activeTerminal" closable @tab-remove="closeTerminal">
+ <el-tab-pane v-for="t in terminals" :key="t.id" :label="t.name" :name="t.id"><WebTerminal v-bind="t" /></el-tab-pane>
+ </el-tabs>
+</el-dialog>
+<el-button v-if="terminals.length && !activeTerminal" type="primary" style="position:fixed;right:24px;bottom:24px;z-index:100" @click="activeTerminal=terminals[0].id">WebSSH ({{terminals.length}})</el-button>
 <el-dialog v-model="installDialog" title="节点一键安装命令" width="780px" class="managed-form-dialog" @closed="installCommand=''">
  <div class="layout-stack node-dialog-stack">
   <p>在节点服务器上以 root 运行。命令已包含面板地址、主控端口、此节点密钥和连接方式。</p>

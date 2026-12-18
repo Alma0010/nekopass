@@ -130,6 +130,7 @@ func (s *StreamServer) Connect(stream pb.Control_ConnectServer) error {
 			return status.Error(codes.FailedPrecondition, publicOperationError(e))
 		}
 		generation = result.TrafficGeneration
+		result.TerminalNonce = s.Server.terminals.offer(node.ID)
 		if report.ProtocolVersion >= pb.RuleDiagnosticVersion {
 			result.RuleDiagnostic = s.Server.diagnostics.exchange(node.ID, result.Revision, report.RuleDiagnostic)
 		}

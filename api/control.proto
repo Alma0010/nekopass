@@ -2,7 +2,10 @@ syntax = "proto3";
 package nekopass.v1;
 option go_package = "github.com/nekopass/nekopass/internal/protocol";
 
+message TerminalFrame { bytes data = 1; }
+
 service Control {
+  rpc Terminal(stream TerminalFrame) returns (stream TerminalFrame);
   rpc Connect(stream AgentMessage) returns (stream ControlMessage);
   rpc ReportUninstall(UninstallReport) returns (UninstallResponse);
   rpc ReportTraffic(TrafficBatch) returns (TrafficReceipt);
@@ -162,6 +165,7 @@ message EgressRule {
   string protocol = 7;
 }
 message ControlMessage {
+  string terminal_nonce = 14;
   int64 traffic_generation = 13;
   int64 revision = 1;
   repeated UserPolicy users = 2;

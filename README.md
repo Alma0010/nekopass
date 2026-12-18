@@ -47,6 +47,7 @@ sudo nekopassctl panel uninstall
 ## 还可以做什么
 
 - 把 TCP 和 UDP 分别直转或通过隧道中转，也可以让多个 TLS 规则共用端口并按 SNI 分流。见 [转发规则](docs/guide/rules.md) 和 [隧道配置](docs/guide/tunnel.md)。
+- [WebSSH 终端](docs/guide/webssh.md) 可通过 Agent 登录已授权的节点，支持多标签页，默认关闭。
 - 用节点组管理入口和出口，根据需要设置负载均衡、DDNS 和探针。见 [节点管理](docs/guide/nodes.md)。
 - 给用户分配套餐、流量和限速。需要收款时，可以启用商城、充值和续费。见 [用户与套餐](docs/guide/users.md) 和 [商城与余额](docs/guide/shop.md)。
 

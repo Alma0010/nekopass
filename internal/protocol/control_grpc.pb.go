@@ -19,6 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	Control_Terminal_FullMethodName        = "/nekopass.v1.Control/Terminal"
 	Control_Connect_FullMethodName         = "/nekopass.v1.Control/Connect"
 	Control_ReportUninstall_FullMethodName = "/nekopass.v1.Control/ReportUninstall"
 	Control_ReportTraffic_FullMethodName   = "/nekopass.v1.Control/ReportTraffic"
@@ -29,6 +30,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ControlClient interface {
+	Terminal(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TerminalFrame, TerminalFrame], error)
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControlMessage], error)
 	ReportUninstall(ctx context.Context, in *UninstallReport, opts ...grpc.CallOption) (*UninstallResponse, error)
 	ReportTraffic(ctx context.Context, in *TrafficBatch, opts ...grpc.CallOption) (*TrafficReceipt, error)
@@ -43,9 +45,22 @@ func NewControlClient(cc grpc.ClientConnInterface) ControlClient {
 	return &controlClient{cc}
 }
 
+func (c *controlClient) Terminal(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TerminalFrame, TerminalFrame], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Control_ServiceDesc.Streams[0], Control_Terminal_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[TerminalFrame, TerminalFrame]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Control_TerminalClient = grpc.BidiStreamingClient[TerminalFrame, TerminalFrame]
+
 func (c *controlClient) Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControlMessage], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Control_ServiceDesc.Streams[0], Control_Connect_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Control_ServiceDesc.Streams[1], Control_Connect_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +105,7 @@ func (c *controlClient) ClaimHandshake(ctx context.Context, in *HandshakeClaim, 
 // All implementations must embed UnimplementedControlServer
 // for forward compatibility.
 type ControlServer interface {
+	Terminal(grpc.BidiStreamingServer[TerminalFrame, TerminalFrame]) error
 	Connect(grpc.BidiStreamingServer[AgentMessage, ControlMessage]) error
 	ReportUninstall(context.Context, *UninstallReport) (*UninstallResponse, error)
 	ReportTraffic(context.Context, *TrafficBatch) (*TrafficReceipt, error)
@@ -104,6 +120,9 @@ type ControlServer interface {
 // pointer dereference when methods are called.
 type UnimplementedControlServer struct{}
 
+func (UnimplementedControlServer) Terminal(grpc.BidiStreamingServer[TerminalFrame, TerminalFrame]) error {
+	return status.Errorf(codes.Unimplemented, "method Terminal not implemented")
+}
 func (UnimplementedControlServer) Connect(grpc.BidiStreamingServer[AgentMessage, ControlMessage]) error {
 	return status.Errorf(codes.Unimplemented, "method Connect not implemented")
 }
@@ -136,6 +155,13 @@ func RegisterControlServer(s grpc.ServiceRegistrar, srv ControlServer) {
 	}
 	s.RegisterService(&Control_ServiceDesc, srv)
 }
+
+func _Control_Terminal_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(ControlServer).Terminal(&grpc.GenericServerStream[TerminalFrame, TerminalFrame]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Control_TerminalServer = grpc.BidiStreamingServer[TerminalFrame, TerminalFrame]
 
 func _Control_Connect_Handler(srv interface{}, stream grpc.ServerStream) error {
 	return srv.(ControlServer).Connect(&grpc.GenericServerStream[AgentMessage, ControlMessage]{ServerStream: stream})
@@ -219,6 +245,12 @@ var Control_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Terminal",
+			Handler:       _Control_Terminal_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
 		{
 			StreamName:    "Connect",
 			Handler:       _Control_Connect_Handler,

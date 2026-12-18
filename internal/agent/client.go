@@ -119,6 +119,10 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 		if !e.usage.bind(config.TrafficGeneration) {
 			return status.Error(codes.FailedPrecondition, "panel must support the current traffic generation")
 		}
+		if nonce := config.TerminalNonce; nonce != "" {
+			config.TerminalNonce = ""
+			startTerminal(ctx, client, server, nonce)
+		}
 		if err = e.Apply(config); err != nil {
 			return err
 		}

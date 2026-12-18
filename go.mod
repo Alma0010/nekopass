@@ -3,6 +3,7 @@ module github.com/nekopass/nekopass
 go 1.26.12
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/go-acme/lego/v4 v4.35.2
 	github.com/hashicorp/yamux v0.1.2
 	github.com/jackc/pgx/v5 v5.9.2

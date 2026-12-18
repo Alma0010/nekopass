@@ -33,6 +33,7 @@ import (
 )
 
 type Server struct {
+	terminals       terminalRegistry
 	diagnostics     ruleDiagnostics
 	groupDDNSWake   chan int64
 	telegramFactory func(string) telegram.API
@@ -146,6 +147,7 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("GET /api/v1/admin/updates", s.checkUpdates)
 	api.HandleFunc("GET /api/v1/admin/updates/panel", s.panelUpdateStatus)
 	api.HandleFunc("POST /api/v1/admin/updates/panel", s.updatePanel)
+	api.HandleFunc("GET /api/v1/admin/nodes/{id}/terminal", s.terminal)
 	api.HandleFunc("POST /api/v1/admin/nodes/{id}/update", s.updateNode)
 	api.HandleFunc("PUT /api/v1/admin/settings", s.saveSettings)
 	api.HandleFunc("POST /api/v1/admin/settings/telegram/test", s.testTelegramMessage)
