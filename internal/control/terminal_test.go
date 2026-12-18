@@ -19,8 +19,13 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	pb "github.com/nekopass/nekopass/internal/protocol"
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/test/bufconn"
 )
 
 func TestTerminalScope(t *testing.T) {
@@ -148,8 +153,9 @@ func TestTerminalEndToEnd(t *testing.T) {
 	f := newSecurityFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	token := Secret()
 	id := int64(0)
-	if e := f.p.QueryRow(ctx, "INSERT INTO nodes(name,token_hash,enabled) VALUES($1,$2,true) RETURNING id", Secret(), Secret()).Scan(&id); e != nil {
+	if e := f.p.QueryRow(ctx, "INSERT INTO nodes(name,token_hash,enabled) VALUES($1,$2,true) RETURNING id", Secret(), Hash(token)).Scan(&id); e != nil {
 		t.Fatal(e)
 	}
 	pwd := Secret()
@@ -192,8 +198,7 @@ func TestTerminalEndToEnd(t *testing.T) {
 	for {
 		nonce := f.s.terminals.offer(id)
 		if nonce != "" {
-			req := f.s.terminals.claim(id, nonce)
-			go terminalPeer(req.pipe, host, client)
+			attachTerminalPeer(t, ctx, f.s, nonce, token, host, client)
 			break
 		}
 		select {
@@ -216,4 +221,54 @@ func TestTerminalEndToEnd(t *testing.T) {
 	if e == nil || ctx.Err() != nil {
 		t.Fatal("session did not terminate on logout")
 	}
+}
+
+// Exercise the separate RPC and the same full-duplex framing used by the Agent.
+// SSH peers both write banners before they read. A direct net.Pipe has no buffering.
+func attachTerminalPeer(t *testing.T, ctx context.Context, s *Server, nonce, token string, host, client ssh.Signer) {
+	t.Helper()
+	listener := bufconn.Listen(1 << 20)
+	server := grpc.NewServer()
+	pb.RegisterControlServer(server, &StreamServer{Server: s})
+	go server.Serve(listener)
+	t.Cleanup(server.Stop)
+	cc, e := grpc.NewClient("passthrough:///test", grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { cc.Close() })
+	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token, "terminal-id", nonce)
+	st, e := pb.NewControlClient(cc).Terminal(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	hello, e := st.Recv()
+	if e != nil || len(hello.Data) != 0 {
+		t.Fatal("terminal handshake", e)
+	}
+	a, b := net.Pipe()
+	t.Cleanup(func() { a.Close(); b.Close() })
+	go terminalPeer(a, host, client)
+	go func() {
+		defer b.Close()
+		buf := make([]byte, 32768)
+		for {
+			n, e := b.Read(buf)
+			if e != nil || st.Send(&pb.TerminalFrame{Data: bytes.Clone(buf[:n])}) != nil {
+				return
+			}
+		}
+	}()
+	go func() {
+		defer b.Close()
+		for {
+			f, e := st.Recv()
+			if e != nil {
+				return
+			}
+			if _, e = b.Write(f.Data); e != nil {
+				return
+			}
+		}
+	}()
 }
