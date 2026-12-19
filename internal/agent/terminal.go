@@ -2,10 +2,13 @@ package agent
 
 import (
 	"context"
+	"github.com/coder/websocket"
 	pb "github.com/nekopass/nekopass/internal/protocol"
+	"github.com/nekopass/nekopass/internal/terminalws"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"net"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -36,6 +39,9 @@ func startTerminal(parent context.Context, client pb.ControlClient, server, nonc
 		defer func() { <-terminalSlots }()
 		ctx, cancel := context.WithTimeout(metadata.AppendToOutgoingContext(parent, "terminal-id", nonce), 31*time.Minute)
 		defer cancel()
+		if terminalWS(ctx, server, nonce, addr) {
+			return
+		}
 		st, err := client.Terminal(ctx, grpc.MaxCallRecvMsgSize(65536))
 		if err != nil {
 			return
@@ -77,4 +83,28 @@ func startTerminal(parent context.Context, client pb.ControlClient, server, nonc
 			}
 		}
 	}()
+}
+
+func terminalWS(ctx context.Context, server, nonce, addr string) bool {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	auth := md.Get("authorization")
+	if len(auth) != 1 || !strings.HasPrefix(server, "https://") {
+		return true
+	}
+	target := "wss://" + strings.TrimSuffix(strings.TrimPrefix(server, "https://"), "/") + "/api/v1/node-terminal"
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	dial, stop := context.WithTimeout(ctx, 6*time.Second)
+	ws, resp, err := websocket.Dial(dial, target, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Authorization": {auth[0]}, "Terminal-Id": {nonce}}})
+	stop()
+	if err != nil {
+		// 独立 gRPC 端口或旧主控可能不提供 WebSocket。
+		return resp != nil && resp.StatusCode != 404 && resp.StatusCode != 405 && resp.StatusCode != 426 && resp.StatusCode != 415
+	}
+	defer ws.CloseNow()
+	conn, err := (&net.Dialer{Timeout: 4 * time.Second}).DialContext(ctx, "tcp4", addr)
+	if err != nil {
+		return true
+	}
+	terminalws.Bridge(ctx, ws, conn, false)
+	return true
 }

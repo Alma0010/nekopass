@@ -248,7 +248,19 @@ async function showStats(r?: Rule) { await action(async () => { stats.value = aw
             <span v-else-if="column.id === 'status'" :class="['rule-status', row.status]">{{ statusText[row.status] || row.status }}</span>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" class-name="table-actions" label="操作" width="282" :resizable="false"><template #default="{ row }"><div class="row-actions layout-actions"><el-button :aria-label="row.enabled ? '暂停规则' : '恢复规则'" :title="row.enabled ? '暂停' : '恢复'" @click="batch(row.enabled ? 'disable' : 'enable', [row.id])"><Icon :name="row.enabled ? 'pause' : 'play'" /></el-button><el-button title="规则详情" aria-label="规则详情" @click="details = row"><Icon name="help" /></el-button><el-button title="规则诊断" aria-label="规则诊断" @click="diagnosticRuleId = row.id"><Icon name="search" /></el-button><el-button title="复制规则" aria-label="复制规则" @click="edit(row, true)"><Icon name="copy" /></el-button><el-button title="编辑规则" aria-label="编辑规则" @click="edit(row)"><Icon name="edit" /></el-button><el-button title="重命名" aria-label="重命名" @click="rename(row)"><Icon name="rename" /></el-button><el-button title="删除规则" aria-label="删除规则" @click="batch('delete', [row.id])"><Icon name="delete" /></el-button></div></template></el-table-column>
+        <el-table-column fixed="right" class-name="table-actions" label="操作" width="284" :resizable="false">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-tooltip :content="row.enabled ? '暂停' : '恢复'" :show-after="250" placement="top"><span><el-button :aria-label="row.enabled ? '暂停规则' : '恢复规则'" @click="batch(row.enabled ? 'disable' : 'enable', [row.id])"><Icon :name="row.enabled ? 'pause' : 'play'" /></el-button></span></el-tooltip>
+              <el-tooltip content="规则详情" :show-after="250" placement="top"><span><el-button aria-label="规则详情" @click="details = row"><Icon name="help" /></el-button></span></el-tooltip>
+              <el-tooltip content="规则诊断" :show-after="250" placement="top"><span><el-button aria-label="规则诊断" @click="diagnosticRuleId = row.id"><Icon name="search" /></el-button></span></el-tooltip>
+              <el-tooltip content="复制规则" :show-after="250" placement="top"><span><el-button aria-label="复制规则" @click="edit(row, true)"><Icon name="copy" /></el-button></span></el-tooltip>
+              <el-tooltip content="编辑规则" :show-after="250" placement="top"><span><el-button aria-label="编辑规则" @click="edit(row)"><Icon name="edit" /></el-button></span></el-tooltip>
+              <el-tooltip content="重命名" :show-after="250" placement="top"><span><el-button aria-label="重命名" @click="rename(row)"><Icon name="rename" /></el-button></span></el-tooltip>
+              <el-tooltip content="删除规则" :show-after="250" placement="top"><span><el-button class="destructive" aria-label="删除规则" @click="batch('delete', [row.id])"><Icon name="delete" /></el-button></span></el-tooltip>
+            </div>
+          </template>
+        </el-table-column>
       </el-table>
       <div class="rules-pagination layout-toolbar"><span class="subtle">共 {{ filtered.length }} 条规则</span><el-pagination v-model:current-page="page" v-model:page-size="rowsPerPage" :page-sizes="[20, 50, 100]" :total="filtered.length" layout="sizes, prev, pager, next" /></div>
     </div>
@@ -328,18 +340,5 @@ async function showStats(r?: Rule) { await action(async () => { stats.value = aw
   margin: 0;
 }
 
-.rules-table .row-actions {
-  column-gap: 5px;
-}
 
-@media (max-width: 700px) {
-  .resource-table :deep(.el-table__cell.el-table-fixed-column--right) {
-    position: static !important;
-    border-left: 0;
-  }
-
-  .resource-table :deep(.el-table__cell.el-table-fixed-column--right::before) {
-    display: none;
-  }
-}
 </style>

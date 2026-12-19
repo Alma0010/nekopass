@@ -198,7 +198,24 @@ func TestTerminalEndToEnd(t *testing.T) {
 	for {
 		nonce := f.s.terminals.offer(id)
 		if nonce != "" {
-			attachTerminalPeer(t, ctx, f.s, nonce, token, host, client)
+			connect := func(auth string) (*websocket.Conn, error) {
+				ws, _, err := websocket.Dial(ctx, "wss"+srv.URL[5:]+"/api/v1/node-terminal", &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: http.Header{"Authorization": {"Bearer " + auth}, "Terminal-Id": {nonce}}})
+				return ws, err
+			}
+			if bad, err := connect(Secret()); err == nil {
+				bad.CloseNow()
+				t.Fatal("bad token")
+			}
+			ws, err := connect(token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ws.CloseNow()
+			if bad, err := connect(token); err == nil {
+				bad.CloseNow()
+				t.Fatal("nonce replay")
+			}
+			go terminalPeer(websocket.NetConn(ctx, ws, websocket.MessageBinary), host, client)
 			break
 		}
 		select {

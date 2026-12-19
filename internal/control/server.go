@@ -276,6 +276,7 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 
 	root := http.NewServeMux()
 
+	root.HandleFunc("GET /api/v1/node-terminal", s.nodeTerminal)
 	root.HandleFunc("POST /api/v1/login", s.login)
 	root.HandleFunc("GET /api/v1/registration", s.registrationConfig)
 	root.HandleFunc("GET /api/v1/registration/captcha", s.captcha)

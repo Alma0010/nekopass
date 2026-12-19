@@ -369,17 +369,17 @@ function runBatch(action:string){
        <template v-else-if="column.id === 'active_connections'">{{ row.active_connections }}</template>
       </template>
      </el-table-column>
-     <el-table-column fixed="right" class-name="table-actions" label="操作" :width="nodes.some(n=>n.uninstall_status || (n.bound&&!n.enabled&&!n.uninstall_supported))?306:272" :resizable="false">
+     <el-table-column fixed="right" class-name="table-actions" label="操作" :width="nodes.some(n=>n.uninstall_status || (n.bound&&!n.enabled&&!n.uninstall_supported))?320:284" :resizable="false">
       <template #default="{row}">
-       <div class="node-row-actions">
-        <el-tooltip content="终端" :show-after="250" placement="top"><span><el-button link type="primary" :disabled="!row.online || !row.enabled" tag="a" target="_blank" rel="noopener noreferrer" :href="row.online && row.enabled ? `/admin/nodes/${row.id}/terminal` : undefined" aria-label="终端"><Icon name="terminal" /></el-button></span></el-tooltip>
-        <el-tooltip content="安装命令" :show-after="250" placement="top"><span><el-button link type="primary" @click="installation(row.id)" aria-label="安装命令"><Icon name="download" /></el-button></span></el-tooltip>
-        <el-tooltip content="编辑" :show-after="250" placement="top"><span><el-button link type="primary" @click="editNode(row)" aria-label="编辑"><Icon name="edit" /></el-button></span></el-tooltip>
-        <el-tooltip content="DDNS" :show-after="250" placement="top"><span><el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ddns`" aria-label="DDNS"><Icon name="globe" /></el-button></span></el-tooltip>
-        <el-tooltip content="自动换 IP" :show-after="250" placement="top"><span><el-button link type="primary" tag="a" :href="`/admin/nodes/${row.id}/ip-recovery`" aria-label="自动换 IP"><Icon name="switch" /></el-button></span></el-tooltip>
-        <el-tooltip content="更新" :show-after="250" placement="top"><span><el-button link type="primary" :loading="updatingNode===row.id" :disabled="nodeActionInProgress || !row.online || !!row.uninstall_status || ['queued','running'].includes(row.update_status?.state || '')" @click="updateNode(row)" aria-label="更新"><Icon name="refresh" /></el-button></span></el-tooltip>
-        <el-tooltip v-if="row.uninstall_status?.state!=='queued'" :content="row.uninstall_status?.state==='failed'?'重试卸载':'卸载'" :show-after="250" placement="top"><span><el-button link type="danger" :loading="removingNode===row.id" :disabled="nodeActionInProgress" @click="removeNode(row)" :aria-label="row.uninstall_status?.state==='failed'?'重试卸载':'卸载'"><Icon name="uninstall" /></el-button></span></el-tooltip>
-        <el-tooltip v-if="row.uninstall_status || (row.bound&&!row.enabled&&!row.uninstall_supported)" content="仅删除面板记录" :show-after="250" placement="top"><span><el-button link type="danger" :disabled="nodeActionInProgress" @click="removeNode(row,true)" aria-label="仅删除面板记录"><Icon name="delete" /></el-button></span></el-tooltip>
+       <div class="row-actions">
+        <el-tooltip content="终端" :show-after="250" placement="top"><span><el-button :disabled="!row.online || !row.enabled" tag="a" target="_blank" rel="noopener noreferrer" :href="row.online && row.enabled ? `/admin/nodes/${row.id}/terminal` : undefined" aria-label="终端"><Icon name="terminal" /></el-button></span></el-tooltip>
+        <el-tooltip content="安装命令" :show-after="250" placement="top"><span><el-button @click="installation(row.id)" aria-label="安装命令"><Icon name="download" /></el-button></span></el-tooltip>
+        <el-tooltip content="编辑" :show-after="250" placement="top"><span><el-button @click="editNode(row)" aria-label="编辑"><Icon name="edit" /></el-button></span></el-tooltip>
+        <el-tooltip content="DDNS" :show-after="250" placement="top"><span><el-button tag="a" :href="`/admin/nodes/${row.id}/ddns`" aria-label="DDNS"><Icon name="globe" /></el-button></span></el-tooltip>
+        <el-tooltip content="自动换 IP" :show-after="250" placement="top"><span><el-button tag="a" :href="`/admin/nodes/${row.id}/ip-recovery`" aria-label="自动换 IP"><Icon name="switch" /></el-button></span></el-tooltip>
+        <el-tooltip content="更新" :show-after="250" placement="top"><span><el-button :loading="updatingNode===row.id" :disabled="nodeActionInProgress || !row.online || !!row.uninstall_status || ['queued','running'].includes(row.update_status?.state || '')" @click="updateNode(row)" aria-label="更新"><Icon name="refresh" /></el-button></span></el-tooltip>
+        <el-tooltip v-if="row.uninstall_status?.state!=='queued'" :content="row.uninstall_status?.state==='failed'?'重试卸载':'卸载'" :show-after="250" placement="top"><span><el-button class="destructive" :loading="removingNode===row.id" :disabled="nodeActionInProgress" @click="removeNode(row)" :aria-label="row.uninstall_status?.state==='failed'?'重试卸载':'卸载'"><Icon name="uninstall" /></el-button></span></el-tooltip>
+        <el-tooltip v-if="row.uninstall_status || (row.bound&&!row.enabled&&!row.uninstall_supported)" content="仅删除面板记录" :show-after="250" placement="top"><span><el-button class="destructive" :disabled="nodeActionInProgress" @click="removeNode(row,true)" aria-label="仅删除面板记录"><Icon name="delete" /></el-button></span></el-tooltip>
        </div>
       </template>
      </el-table-column>
@@ -445,14 +445,6 @@ function runBatch(action:string){
 }
 
 .node-selection,
-.node-row-actions {display:flex;flex-wrap:nowrap;align-items:center;gap:2px;overflow-x:auto}
-.node-row-actions span {display:inline-flex}
-.node-row-actions .el-button {width:32px;height:34px;border-radius:7px;margin:0;padding:0}
-.node-row-actions .ui-icon {width:18px;height:18px}
-.node-row-actions .el-button:not(.is-disabled):is(:hover,:focus-visible) {background:var(--el-fill-color)}
-.node-row-actions .el-button--danger:not(.is-disabled):hover {background:var(--el-color-danger-light-9)}
-@media(pointer:coarse){.node-row-actions .el-button{height:42px}}
-
 .node-filter-tip,
 .node-dialog-stack > p {
   margin: 0;
@@ -469,20 +461,13 @@ function runBatch(action:string){
 
 input[type='checkbox'] {
   accent-color: var(--el-color-primary);
+  width: 14px;
+  height: 14px;
   margin: 0;
   cursor: pointer;
 }
 
-@media (max-width: 700px) {
-  .resource-table :deep(.el-table__cell.el-table-fixed-column--right) {
-    position: static !important;
-    border-left: 0;
-  }
 
-  .resource-table :deep(.el-table__cell.el-table-fixed-column--right::before) {
-    display: none;
-  }
-}
 
 @media (max-width: 540px) {
   .node-filters {
