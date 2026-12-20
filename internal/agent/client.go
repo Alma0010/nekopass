@@ -29,6 +29,7 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 	}
 	defer conn.Close()
 	client := pb.NewControlClient(conn)
+	e.cache = newForwardingCache(e.forwardingDir, server, token)
 	ctx, cancel := context.WithCancel(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token))
 	defer cancel()
 	e.mu.Lock()
@@ -47,11 +48,16 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 	for ctx.Err() == nil {
 		err = runSession(ctx, e, client, server)
 		if status.Code(err) == codes.Unauthenticated {
+			e.cache.clear()
 			e.Close()
 			return errors.New("node token rejected by the panel; forwarding stopped")
 		}
 		if ctx.Err() != nil {
 			break
+		}
+		switch status.Code(err) {
+		case codes.Unavailable, codes.DeadlineExceeded, codes.Canceled, codes.Unknown, codes.Internal:
+			e.restoreOffline()
 		}
 		slog.Warn("control connection interrupted; keeping last received forwarding configuration", "error", err)
 		select {
@@ -64,6 +70,7 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 	<-usageDone
 	select {
 	case err := <-usageErrors:
+		e.cache.clear()
 		return err
 	default:
 	}
@@ -71,6 +78,9 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 		final, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer stop()
 		if err := e.flushTraffic(final, client, true); err != nil {
+			if status.Code(err) == codes.Unauthenticated {
+				e.cache.clear()
+			}
 			slog.Warn("shutdown with unconfirmed traffic", "error", err)
 		}
 	}
@@ -80,7 +90,9 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 func runSession(parent context.Context, e *Engine, client pb.ControlClient, server string) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	connectTimer := time.AfterFunc(8*time.Second, cancel)
 	stream, err := client.Connect(ctx)
+	connectTimer.Stop()
 	if err != nil {
 		return err
 	}
@@ -123,7 +135,7 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 			config.TerminalNonce = ""
 			startTerminal(ctx, client, server, nonce)
 		}
-		if err = e.Apply(config); err != nil {
+		if err = e.applyLive(config); err != nil {
 			return err
 		}
 		if report.Probe != nil {

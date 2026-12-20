@@ -14,12 +14,12 @@ type trafficKey struct{ route, second int64 }
 const maxQueuedDeltas = 16 * pb.MaxTrafficDeltas
 
 type usageQueue struct {
-	generation, sequence int64
-	reserved             int
-	urgent               bool
-	mu                   sync.Mutex
-	deltas               map[trafficKey]int64
-	pending              *pb.TrafficBatch
+	generation, sequence      int64
+	bucketSeconds, collapseAt int64
+	urgent                    bool
+	mu                        sync.Mutex
+	deltas                    map[trafficKey]int64
+	pending                   *pb.TrafficBatch
 }
 
 func (q *usageQueue) batchCount(flush bool) int {
@@ -51,36 +51,58 @@ func (q *usageQueue) bind(generation int64) bool {
 	return true
 }
 
-// Reserve before forwarding. A slow write can finish after a batch drains.
-func (q *usageQueue) reserve(route int64) bool {
-	if route <= 0 {
-		return true
+// 正常按秒记账。长时间断线时逐级合并，最后每条计费线路只留一个计数器。
+// 只合并尚未发送的记录，等待回执的批次必须原样重试。
+func (q *usageQueue) compact() {
+	switch q.bucketSeconds {
+	case 0:
+		q.bucketSeconds = 60
+	case 60:
+		q.bucketSeconds = 3600
+	case 3600:
+		q.bucketSeconds = 86400
+	default:
+		q.bucketSeconds = -1
 	}
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if len(q.deltas)+q.reserved >= maxQueuedDeltas {
-		return false
+	merged := make(map[trafficKey]int64)
+	for k, n := range q.deltas {
+		merged[q.bucket(k)] += n
 	}
-	q.reserved++
-	return true
+	q.deltas = merged
+}
+
+func (q *usageQueue) bucket(k trafficKey) trafficKey {
+	if q.bucketSeconds > 0 {
+		k.second -= k.second % q.bucketSeconds
+	}
+	if q.bucketSeconds < 0 {
+		k.second = q.collapseAt
+	}
+	return k
 }
 
 func (q *usageQueue) finish(route int64, n int, urgent bool) {
-	if route <= 0 {
+	if route <= 0 || n <= 0 {
 		return
 	}
-	key := trafficKey{route, time.Now().Unix()}
+	q.record(trafficKey{route, time.Now().Unix()}, int64(n), urgent)
+}
+
+func (q *usageQueue) record(key trafficKey, n int64, urgent bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.reserved--
-	if n <= 0 {
-		return
-	}
 	q.urgent = q.urgent || urgent
 	if q.deltas == nil {
 		q.deltas = make(map[trafficKey]int64)
 	}
-	q.deltas[key] += int64(n)
+	for len(q.deltas) >= maxQueuedDeltas && q.bucketSeconds >= 0 {
+		if _, ok := q.deltas[q.bucket(key)]; ok {
+			break
+		}
+		q.collapseAt = key.second
+		q.compact()
+	}
+	q.deltas[q.bucket(key)] += n
 }
 
 func (q *usageQueue) next() *pb.TrafficBatch {
@@ -104,6 +126,7 @@ func (q *usageQueue) next() *pb.TrafficBatch {
 	}
 	if len(q.deltas) == 0 {
 		q.deltas = nil
+		q.bucketSeconds = 0
 		q.urgent = false
 	}
 	q.pending = batch

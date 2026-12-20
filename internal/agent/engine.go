@@ -35,9 +35,11 @@ type listener struct {
 	cancel  context.CancelFunc
 }
 type Engine struct {
-	muxMu       sync.Mutex
-	muxCarriers map[string]int
-	muxTotal    int
+	forwardingDir string
+	cache         *forwardingCache
+	muxMu         sync.Mutex
+	muxCarriers   map[string]int
+	muxTotal      int
 
 	diagnosticRevision int64
 	diagnosticRunning  atomic.Bool
@@ -440,9 +442,6 @@ func copyData(ctx context.Context, dst, src net.Conn, a *Account, traffic traffi
 			return ErrQuota
 		}
 		_ = dst.SetWriteDeadline(time.Now().Add(30 * time.Second))
-		if !traffic.queue.reserve(traffic.route) {
-			return ErrUsageFull
-		}
 		written, err := write(n)
 		traffic.queue.finish(traffic.route, written, a.nearLimit.Load())
 		if written > 0 && activity != nil {

@@ -12,8 +12,6 @@ import (
 
 const BufferSize = 32 << 10
 
-var ErrUsageFull = errors.New("traffic reporting queue full")
-
 var ErrQuota = errors.New("forwarding is disabled or quota is exhausted")
 
 type Account struct {

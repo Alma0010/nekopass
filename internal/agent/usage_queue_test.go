@@ -11,18 +11,9 @@ import (
 func TestUsageQueueRetriesIdenticalBatchAndReleasesAcknowledgedTraffic(t *testing.T) {
 	var queue usageQueue
 	queue.bind(1)
-	if !queue.reserve(10) {
-		t.Fatal("unexpected queue limit")
-	}
 	queue.finish(10, 30, false)
-	if !queue.reserve(20) {
-		t.Fatal("unexpected queue limit")
-	}
 	queue.finish(20, 40, false)
 	batch := queue.next()
-	if !queue.reserve(10) {
-		t.Fatal("unexpected queue limit")
-	}
 	queue.finish(10, 50, false)
 	if len(batch.ReportId) != 16 || !proto.Equal(batch, queue.next()) {
 		t.Fatal("unacknowledged traffic changed on retry")
@@ -42,13 +33,10 @@ func TestUsageQueueRetriesIdenticalBatchAndReleasesAcknowledgedTraffic(t *testin
 	}
 }
 
-func TestUsageQueueLeaseScheduleAndBackpressure(t *testing.T) {
+func TestUsageQueueLeaseScheduleAndDrain(t *testing.T) {
 	var q usageQueue
 	if q.bind(0) || !q.bind(5) || !q.bind(5) || q.bind(6) {
 		t.Fatal("invalid lease transition")
-	}
-	if !q.reserve(1) {
-		t.Fatal("reserve")
 	}
 	q.finish(1, 4, false)
 	if q.batchCount(false) != 0 || q.batchCount(true) != 1 {
@@ -62,16 +50,13 @@ func TestUsageQueueLeaseScheduleAndBackpressure(t *testing.T) {
 		t.Fatal("ack")
 	}
 	for i := range maxQueuedDeltas {
-		if !q.reserve(int64(i + 1)) {
-			t.Fatal(i)
-		}
 		q.finish(int64(i+1), 1, i == 0)
 		if i == 0 && q.batchCount(false) != 1 {
 			t.Fatal("urgent batch delayed")
 		}
 	}
-	if q.reserve(1) {
-		t.Fatal("queue unbounded")
+	if len(q.deltas) != maxQueuedDeltas {
+		t.Fatal("missing routes")
 	}
 	for i := range maxQueuedDeltas / pb.MaxTrafficDeltas {
 		b := q.next()
@@ -79,11 +64,11 @@ func TestUsageQueueLeaseScheduleAndBackpressure(t *testing.T) {
 			t.Fatal("drain", i)
 		}
 	}
-	if q.batchCount(true) != 0 || !q.reserve(1) {
+	if q.batchCount(true) != 0 {
 		t.Fatal("queue did not recover")
 	}
 	q.finish(1, 0, false)
-	if q.reserved != 0 || q.next() != nil {
+	if q.next() != nil {
 		t.Fatal("failed write leaked a slot")
 	}
 }

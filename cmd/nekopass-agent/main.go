@@ -50,6 +50,7 @@ func run() error {
 		*runtimeDir = filepath.Dir(*statePath)
 	}
 	engine := agent.NewEngine(0)
+	engine.SetForwardingDirectory(*runtimeDir)
 	defer engine.Close()
 	// The privileged updater is installed separately; Agent retains its normal user.
 	if _, err := os.Stat("/etc/systemd/system/" + filepath.Base(*runtimeDir) + "-update.path"); err == nil {

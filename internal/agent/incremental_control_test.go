@@ -152,9 +152,6 @@ func TestAgentShutdownFlush(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
-	if !e.usage.reserve(42) {
-		t.Fatal("reserve")
-	}
 	e.usage.finish(42, 123, false)
 	cancel()
 	if err := <-done; err != nil {

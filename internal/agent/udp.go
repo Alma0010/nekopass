@@ -257,9 +257,6 @@ func (e *Engine) runUDP(s *udpAssociation, a *Account) {
 			if !ok {
 				continue
 			}
-			if !e.usage.reserve(route) {
-				return
-			}
 			written, err := l.conn.WriteToUDPAddrPort(buf[:n], s.source)
 			e.usage.finish(route, written, a.nearLimit.Load())
 
@@ -287,9 +284,6 @@ func (e *Engine) runUDP(s *udpAssociation, a *Account) {
 				continue
 			}
 			_ = target.SetWriteDeadline(time.Now().Add(time.Second))
-			if !e.usage.reserve(route) {
-				return
-			}
 			written, err := target.Write(p)
 			e.usage.finish(route, written, a.nearLimit.Load())
 

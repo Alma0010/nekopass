@@ -46,6 +46,7 @@ sudo nekopassctl panel uninstall
 
 ## 还可以做什么
 
+- [主控暂时离线](docs/guide/node.md#主控暂时离线)时，节点继续转发。机器重启后也能从本机加密缓存恢复规则。
 - 把 TCP 和 UDP 分别直转或通过隧道中转，也可以让多个 TLS 规则共用端口并按 SNI 分流。见 [转发规则](docs/guide/rules.md) 和 [隧道配置](docs/guide/tunnel.md)。
 - [WebSSH 终端](docs/guide/webssh.md) 可通过 Agent 登录已授权的节点，在独立浏览器标签页打开，HTTPS 安装默认配对。
 - 用节点组管理入口和出口，根据需要设置负载均衡、DDNS 和探针。见 [节点管理](docs/guide/nodes.md)。
