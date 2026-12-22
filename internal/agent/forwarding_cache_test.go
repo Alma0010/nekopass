@@ -20,6 +20,7 @@ func TestOfflineSnapshotScope(t *testing.T) {
 	f := newForwardingCache(dir, "panel", "test-token")
 	c := &pb.ControlMessage{Revision: 4, Node: defaultNodeConfig(), TrafficGeneration: 99, TerminalNonce: "terminal", UninstallTicket: "remove", Update: &pb.UpdateRequest{}, RuleDiagnostic: &pb.RuleDiagnosticTask{}, TunnelLinks: []*pb.TunnelLink{{Token: "fixture-private-link-token"}}}
 	c.Node.Ddns = &pb.DDNSConfig{Enabled: true}
+	c.Node.DdnsTasks = []*pb.DDNSConfig{{Enabled: true}}
 	c.Node.IpRecovery = &pb.IPRecoveryConfig{Enabled: true}
 	c.Node.AcmeHttp = []*pb.ACMEHTTPEndpoint{{Port: 1234}}
 	c.Node.RefreshAddressesUnix = 1
@@ -40,7 +41,7 @@ func TestOfflineSnapshotScope(t *testing.T) {
 		t.Fatal("rewrote unchanged forwarding state")
 	}
 	got, err := f.load()
-	if err != nil || got.Node.Ddns != nil || got.Node.IpRecovery != nil || got.Node.RefreshAddressesUnix != 0 || len(got.Node.AcmeHttp) != 0 || len(got.Node.Tls.Challenges) != 0 || got.Update != nil || got.UninstallTicket != "" || got.TerminalNonce != "" || got.RuleDiagnostic != nil || got.TrafficGeneration != 0 || !proto.Equal(got.TunnelLinks[0], c.TunnelLinks[0]) {
+	if err != nil || got.Node.Ddns != nil || len(got.Node.DdnsTasks) != 0 || got.Node.IpRecovery != nil || got.Node.RefreshAddressesUnix != 0 || len(got.Node.AcmeHttp) != 0 || len(got.Node.Tls.Challenges) != 0 || got.Update != nil || got.UninstallTicket != "" || got.TerminalNonce != "" || got.RuleDiagnostic != nil || got.TrafficGeneration != 0 || !proto.Equal(got.TunnelLinks[0], c.TunnelLinks[0]) {
 		t.Fatal("incorrect snapshot", err)
 	}
 	for _, other := range []*forwardingCache{newForwardingCache(dir, "panel", "different"), newForwardingCache(dir, "other", "test-token")} {

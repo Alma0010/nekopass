@@ -43,6 +43,7 @@ func newForwardingCache(dir, server, token string) *forwardingCache {
 func forwardingOnly(c *pb.ControlMessage) *pb.ControlMessage {
 	n := proto.Clone(c.Node).(*pb.NodeConfig)
 	n.Ddns = nil
+	n.DdnsTasks = nil
 	n.IpRecovery = nil
 	n.ReportPublicIp = false
 	n.ReportGroupPublicIp = false

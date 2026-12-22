@@ -19,7 +19,7 @@ CA='/etc/nekopass/tls/server.crt'
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
 def fixture_digest():
- version=os.environ.get('NEKOPASS_INSTALL_VERSION','v0.25.0')
+ version=os.environ.get('NEKOPASS_INSTALL_VERSION','v0.28.0')
  arch='arm64' if os.uname().machine=='aarch64' else 'amd64'
  return hashlib.sha256((ASSETS/'nekopass/releases'/version/('nekopass-agent-linux-'+arch)).read_bytes()).hexdigest()
 def command(*args,ok=True):
@@ -37,7 +37,7 @@ def main():
  handler=functools.partial(Quiet,directory=str(ASSETS));server=http.server.ThreadingHTTPServer(('127.0.0.1',10443),handler)
  tls=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);tls.load_cert_chain(CA,'/etc/nekopass/tls/server.key');server.socket=tls.wrap_socket(server.socket,server_side=True);threading.Thread(target=server.serve_forever,daemon=True).start()
  try:
-  cfg={**original,'panel_url':PANEL,'agent_host':'127.0.0.1','agent_port':19443,'agent_transport':'plain','installer_url':BASE+'/install-agent.sh','release_base_url':BASE+'/releases','agent_version':os.environ.get('NEKOPASS_INSTALL_VERSION','v0.25.0')}
+  cfg={**original,'panel_url':PANEL,'agent_host':'127.0.0.1','agent_port':19443,'agent_transport':'plain','installer_url':BASE+'/install-agent.sh','release_base_url':BASE+'/releases','agent_version':os.environ.get('NEKOPASS_INSTALL_VERSION','v0.28.0')}
   api('admin/settings',cfg,'PUT')
   created=api('admin/nodes',{'name':'installer-e2e-'+secrets.token_hex(4)},'POST');node=created['id']
   generated=api('admin/nodes/'+str(node)+'/install-command',{},'POST')

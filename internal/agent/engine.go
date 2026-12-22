@@ -98,6 +98,8 @@ type Engine struct {
 	uninstallDirectory string
 	uninstallTicket    string
 	uninstallWrittenAt time.Time
+	ddnsTasks          map[int64]*ddnsTask
+	ddnsPreviewRunning atomic.Bool
 }
 
 var buffers = sync.Pool{New: func() any { b := make([]byte, BufferSize); return &b }}
@@ -159,7 +161,8 @@ func (e *Engine) applyForwarding(c *pb.ControlMessage) error {
 		e.maxConnections.Store(c.Node.MaxConnections)
 		e.configureIPRecovery(c.Node.IpRecovery)
 		e.configureDDNS(c.Node.Ddns)
-		e.configurePublicIP(c.Node.ReportGroupPublicIp || (c.Node.ReportPublicIp && (c.Node.Ddns == nil || !c.Node.Ddns.Enabled)))
+		e.configureTasks(c.Node.DdnsTasks)
+		e.configurePublicIP(c.Node.ReportGroupPublicIp || (c.Node.ReportPublicIp && !c.Node.Ddns.GetEnabled() && len(e.ddnsTasks) == 0))
 		if c.Node.RefreshAddressesUnix > e.refreshAddresses {
 			if e.refreshAddresses != 0 || time.Now().Unix()-c.Node.RefreshAddressesUnix < 60 {
 				e.refreshNetworkAddresses()
@@ -169,6 +172,7 @@ func (e *Engine) applyForwarding(c *pb.ControlMessage) error {
 	} else {
 		e.configureIPRecovery(nil)
 		e.configureDDNS(nil)
+		e.configureTasks(nil)
 		e.configurePublicIP(false)
 	}
 
@@ -500,6 +504,11 @@ func (e *Engine) Report() (*pb.AgentMessage, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	r := &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, AgentVersion: release.Version, UpdateSupported: e.updateDirectory != "", UpdateDigestSupported: e.updateDigestSupported, UpdateDownloadBaseSupported: e.updateDirectory != "" && e.updateDownloadBaseSupported, InstanceId: e.uninstallInstance, UninstallSupported: e.uninstallDirectory != "", UpdateStatus: e.readUpdateStatus(), AcmeAck: e.acmeAck.Load(), Probe: e.probe.Load(), AppliedRevision: e.revision, Error: e.syncError, ActiveConnections: e.connections.Load(), DdnsStatus: e.ddnsStatus.Load(), PublicIp: e.publicIP.Load(), IpRecoveryStatus: e.ipRecoveryStatus.Load()}
+	for _, t := range e.ddnsTasks {
+		if t.status != nil {
+			r.DdnsReports = append(r.DdnsReports, t.status)
+		}
+	}
 	return r, nil
 }
 func (e *Engine) Close() {
@@ -517,6 +526,7 @@ func (e *Engine) Close() {
 		e.publicIPCancel()
 		e.publicIPCancel = nil
 	}
+	e.configureTasks(nil)
 	if e.ddnsCancel != nil {
 		e.ddnsCancel()
 		e.ddnsCancel = nil

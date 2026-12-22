@@ -13,7 +13,7 @@ write_uninstaller_payload() { return 1; }
 
 SERVER=''; TOKEN=''; TOKEN_FILE=''; PANEL_URL=''; INSTALL_TOKEN=''
 DOWNLOAD_BASE='https://github.com/Alma0010/nekopass/releases/download'
-VERSION='v0.26.1'; ARCH='auto'; BINARY_URL=''; BINARY_SHA256=''
+VERSION='v0.28.0'; ARCH='auto'; BINARY_URL=''; BINARY_SHA256=''
 SERVICE='nekopass-agent'
 WEBSSH=1; NO_START=0; DRY_RUN=0; WORK=''; CHANGED=0; WAS_ACTIVE=0; WAS_ENABLED=0; STATE_BACKUP=''; RESET_STATE=0
 usage() {
@@ -22,7 +22,7 @@ Nekopass Agent installer (Linux + systemd, run as root)
 
 Direct mode:
   bash install-agent.sh -s https://panel.example.com:9443 -t NODE_TOKEN \
-    -d https://github.com/Alma0010/nekopass/releases/download -v v0.25.0
+    -d https://github.com/Alma0010/nekopass/releases/download -v v0.28.0
 
 Legacy installation credential (compatibility only):
   bash install-agent.sh -p https://panel.example.com -i INSTALL_TOKEN
@@ -33,7 +33,7 @@ Legacy installation credential (compatibility only):
   -p, --panel-url URL          Legacy install-token API root; unused with --server/--token
   -i, --install-token TOKEN    One-time node-specific installation credential
   -d, --download-base URL      HTTPS release directory
-  -v, --version VERSION        Release directory name; default v0.25.0
+  -v, --version VERSION        Release directory name; default v0.28.0
   -a, --arch ARCH              auto, amd64 or arm64
       --binary-url URL        Override architecture binary download URL
       --sha256 HEX            Pin a trusted digest for a custom build

@@ -26,7 +26,7 @@ const nodeTable = ref<SortableTable>()
 function nodeStatus(node: Node) {
   if (node.uninstall_status?.state === 'queued') return '等待卸载'
   if (node.uninstall_status?.state === 'failed') return '卸载失败'
-  return !node.enabled ? '已停用' : node.online ? '在线' : '离线'
+  return !node.enabled ? '已停用' : node.online ? ((node.machine_count||0)>1 ? node.machine_count+' 台在线' : '在线') : '离线'
 }
 function nodeSyncStatus(node: Node) {
   return node.sync_error || (node.applied_revision >= node.config_revision && node.applied_revision ? '已同步' : '等待同步')

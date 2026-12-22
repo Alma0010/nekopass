@@ -37,6 +37,7 @@ type Server struct {
 	terminals       terminalRegistry
 	diagnostics     ruleDiagnostics
 	groupDDNSWake   chan int64
+	ddnsPreviews    ddnsPreviews
 	telegramFactory func(string) telegram.API
 	telegramStatus  atomic.Pointer[telegramStatus]
 	panelProbe      atomic.Pointer[pb.Probe]
@@ -165,6 +166,11 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("PUT /api/v1/admin/nodes/{id}/protocols", s.saveNodeProtocols)
 	api.HandleFunc("PUT /api/v1/admin/nodes/{id}/basic", s.saveNodeBasic)
 	api.HandleFunc("PUT /api/v1/admin/nodes/{id}/ddns", s.saveNodeDDNS)
+	api.HandleFunc("POST /api/v1/admin/nodes/{id}/ddns", s.saveNodeDDNS)
+	api.HandleFunc("POST /api/v1/admin/nodes/{id}/ddns/preview", s.previewDDNS)
+	api.HandleFunc("PUT /api/v1/admin/nodes/{id}/ddns/{task}", s.saveNodeDDNS)
+	api.HandleFunc("DELETE /api/v1/admin/nodes/{id}/ddns/{task}", s.deleteDDNS)
+	api.HandleFunc("POST /api/v1/admin/nodes/{id}/ddns/{task}/run", s.runNodeDDNS)
 	api.HandleFunc("POST /api/v1/admin/nodes/{id}/ddns/run", s.runNodeDDNS)
 	api.HandleFunc("GET /api/v1/profile", s.profile)
 	api.HandleFunc("GET /api/v1/profile/auto-renew", commerce(s.autoRenew))
