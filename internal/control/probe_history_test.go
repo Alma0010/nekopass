@@ -244,6 +244,7 @@ func TestProbeSharedNodeMachines(t *testing.T) {
 	defer cancel()
 	streamCtx = metadata.AppendToOutgoingContext(streamCtx, "authorization", "Bearer "+token)
 	streams := map[string]pb.Control_ConnectClient{}
+	generations := map[string]int64{}
 	now := time.Now().Truncate(time.Second)
 	sample := func(boot string, sec int, cpu float64, rx, connections int64) {
 		t.Helper()
@@ -264,13 +265,17 @@ func TestProbeSharedNodeMachines(t *testing.T) {
 			}
 			streams[boot] = stream
 		}
-		if err := stream.Send(&pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, Probe: p, ActiveConnections: connections}); err != nil {
+		if err := stream.Send(&pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, TrafficGeneration: generations[boot], Probe: p, ActiveConnections: connections}); err != nil {
 			t.Fatal(err)
 		}
 		out, err := stream.Recv()
 		if err != nil || out.GetNode().GetNodeId() != node {
 			t.Fatalf("probe stream %s: %v", boot, err)
 		}
+		if out.TrafficGeneration <= 0 || (generations[boot] != 0 && generations[boot] != out.TrafficGeneration) {
+			t.Fatal("invalid traffic generation for machine", boot)
+		}
+		generations[boot] = out.TrafficGeneration
 	}
 	sample("private-a", -5, 15, 100000, 10)
 	sample("private-b", -5, 75, 200000, 20)
