@@ -2,8 +2,12 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
+	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +33,13 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 	}
 	defer conn.Close()
 	client := pb.NewControlClient(conn)
+	// Services without the uninstall helper still need a stable metering identity.
+	if e.uninstallInstance == "" {
+		if raw, err := os.ReadFile("/etc/machine-id"); err == nil && len(strings.TrimSpace(string(raw))) == 32 {
+			id := sha256.Sum256([]byte("nekopass-meter:" + e.forwardingDir + ":" + strings.TrimSpace(string(raw))))
+			e.uninstallInstance = hex.EncodeToString(id[:])
+		}
+	}
 	e.cache = newForwardingCache(e.forwardingDir, server, token)
 	ctx, cancel := context.WithCancel(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token))
 	defer cancel()

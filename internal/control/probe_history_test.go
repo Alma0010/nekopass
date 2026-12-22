@@ -265,7 +265,7 @@ func TestProbeSharedNodeMachines(t *testing.T) {
 			}
 			streams[boot] = stream
 		}
-		if err := stream.Send(&pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, TrafficGeneration: generations[boot], Probe: p, ActiveConnections: connections}); err != nil {
+		if err := stream.Send(&pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, InstanceId: "machine-" + boot, TrafficGeneration: generations[boot], Probe: p, ActiveConnections: connections}); err != nil {
 			t.Fatal(err)
 		}
 		out, err := stream.Recv()

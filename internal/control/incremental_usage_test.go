@@ -178,8 +178,24 @@ func TestIncrementalBillingCutoverAndLateConcurrentReports(t *testing.T) {
 	var last int64
 	if err = f.p.QueryRow(ctx, `SELECT last_sequence,(SELECT count(*) FROM traffic_reports WHERE node_id=$1),
         (SELECT traffic FROM rule_usage WHERE node_id=$1 AND rule_id=$2)
-        FROM incremental_nodes WHERE node_id=$1`, node, rule).Scan(&last, &receipts, &total); err != nil || last != 1 || receipts != 0 || total != 202+3*37 {
+        FROM machine_usage_cursors WHERE node_id=$1 AND instance_id=''`, node, rule).Scan(&last, &receipts, &total); err != nil || last != 1 || receipts != 0 || total != 202+3*37 {
 		t.Fatal("sequence accounting", last, receipts, total, err)
+	}
+	peer, err := srv.exchangeWithCredential(ctx, f.p, node, &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, InstanceId: "second-machine"}, Hash(token))
+	if err != nil || peer.TrafficGeneration <= next {
+		t.Fatal("missing independent lease", err)
+	}
+	if start(next) != next {
+		t.Fatal("peer replaced original lease")
+	}
+	for _, g := range []int64{peer.TrafficGeneration, next, peer.TrafficGeneration} {
+		sequenced.Generation = g
+		if err = srv.recordTraffic(ctx, Hash(token), sequenced); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = f.p.QueryRow(ctx, "SELECT traffic FROM rule_usage WHERE node_id=$1 AND rule_id=$2", node, rule).Scan(&total); err != nil || total != 202+4*37 {
+		t.Fatal("duplicate or lost machine traffic", total, err)
 	}
 	if _, err = f.p.Exec(ctx, "UPDATE nodes SET token_hash=$2 WHERE id=$1", node, Hash(Secret())); err != nil {
 		t.Fatal(err)

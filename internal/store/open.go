@@ -170,7 +170,10 @@ var migration052 string
 //go:embed migration053.sql
 var migration053 string
 
-const CurrentSchemaVersion = 53
+//go:embed migration054.sql
+var migration054 string
+
+const CurrentSchemaVersion = 54
 
 func CheckSchema(ctx context.Context, p *pgxpool.Pool) error {
 	var version int
@@ -498,6 +501,11 @@ func Migrate(ctx context.Context, p *pgxpool.Pool) error {
 	}
 	if version < 53 {
 		if _, err = tx.Exec(ctx, migration053); err != nil {
+			return err
+		}
+	}
+	if version < 54 {
+		if _, err = tx.Exec(ctx, migration054); err != nil {
 			return err
 		}
 	}

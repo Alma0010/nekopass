@@ -24,7 +24,10 @@ func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *
 	defer tx.Rollback(ctx)
 	var currentHash string
 	var previous int64
-	err = tx.QueryRow(ctx, "SELECT token_hash,COALESCE((SELECT generation FROM incremental_nodes WHERE node_id=$1),-1) FROM nodes WHERE id=$1 FOR UPDATE", node).Scan(&currentHash, &previous)
+	var currentLease bool
+	err = tx.QueryRow(ctx, `SELECT token_hash,COALESCE((SELECT generation FROM incremental_nodes WHERE node_id=$1),-1),
+ EXISTS(SELECT 1 FROM machine_usage_cursors WHERE node_id=$1 AND instance_id=$2 AND generation=$3)
+ FROM nodes WHERE id=$1 FOR UPDATE`, node, report.InstanceId, report.TrafficGeneration).Scan(&currentHash, &previous, &currentLease)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && hash != "" && currentHash != hash {
 		return status.Error(codes.Unauthenticated, "invalid node token")
 	}
@@ -48,14 +51,19 @@ func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *
 	// present the existing lease, including after a panel restart.
 	if report.ProtocolVersion >= pb.SequencedUsageVersion {
 		if report.TrafficGeneration == 0 {
-			err = tx.QueryRow(ctx, "UPDATE incremental_nodes SET generation=generation+1,last_sequence=0 WHERE node_id=$1 RETURNING generation", node).Scan(generation)
+			err = tx.QueryRow(ctx, "UPDATE incremental_nodes SET generation=generation+1 WHERE node_id=$1 RETURNING generation", node).Scan(generation)
 			if err != nil {
 				return err
 			}
-		} else if previous <= 0 || previous != report.TrafficGeneration {
+			// A restart supersedes only this machine, never its peers.
+			if _, err = tx.Exec(ctx, `INSERT INTO machine_usage_cursors(node_id,instance_id,generation) VALUES($1,$2,$3)
+    ON CONFLICT(node_id,instance_id) DO UPDATE SET generation=excluded.generation,last_sequence=0`, node, report.InstanceId, *generation); err != nil {
+				return err
+			}
+		} else if !currentLease {
 			return status.Error(codes.Unauthenticated, "traffic generation superseded")
 		} else {
-			*generation = previous
+			*generation = report.TrafficGeneration
 		}
 	} else if previous > 0 {
 		return status.Error(codes.Unauthenticated, "sequenced reporting required")
@@ -109,7 +117,15 @@ func (s *StreamServer) recordTraffic(ctx context.Context, hash string, batch *pb
 	// Lock the cursor through commit so retries and process changes cannot
 	// race the accounting writes. No UUID rows are needed after cutover.
 	var generation, last int64
-	if err = tx.QueryRow(ctx, "SELECT generation,last_sequence FROM incremental_nodes WHERE node_id=$1 FOR UPDATE", node).Scan(&generation, &last); err != nil {
+	if batch.Generation > 0 {
+		err = tx.QueryRow(ctx, "SELECT generation,last_sequence FROM machine_usage_cursors WHERE node_id=$1 AND generation=$2 FOR UPDATE", node, batch.Generation).Scan(&generation, &last)
+	} else {
+		err = tx.QueryRow(ctx, "SELECT generation FROM incremental_nodes WHERE node_id=$1 FOR UPDATE", node).Scan(&generation)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return status.Error(codes.FailedPrecondition, "stale traffic generation")
+	}
+	if err != nil {
 		return err
 	}
 	if generation != batch.Generation {
@@ -125,7 +141,7 @@ func (s *StreamServer) recordTraffic(ctx context.Context, hash string, batch *pb
 		if batch.Sequence != last+1 {
 			return status.Errorf(codes.OutOfRange, "expected traffic sequence %d", last+1)
 		}
-		if _, err = tx.Exec(ctx, "UPDATE incremental_nodes SET last_sequence=$2 WHERE node_id=$1", node, batch.Sequence); err != nil {
+		if _, err = tx.Exec(ctx, "UPDATE machine_usage_cursors SET last_sequence=$2 WHERE node_id=$1 AND generation=$3", node, batch.Sequence, generation); err != nil {
 			return err
 		}
 	} else {
