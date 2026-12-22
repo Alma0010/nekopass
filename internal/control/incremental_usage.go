@@ -25,9 +25,16 @@ func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *
 	var currentHash string
 	var previous int64
 	var currentLease bool
+	instance := report.InstanceId
+	if report.ProtocolVersion >= pb.MultiDDNSVersion && instance == "" && report.MeteringInstance != "" {
+		if len(report.MeteringInstance) != 64 {
+			return status.Error(codes.InvalidArgument, "invalid metering identity")
+		}
+		instance = "meter:" + report.MeteringInstance
+	}
 	err = tx.QueryRow(ctx, `SELECT token_hash,COALESCE((SELECT generation FROM incremental_nodes WHERE node_id=$1),-1),
  EXISTS(SELECT 1 FROM machine_usage_cursors WHERE node_id=$1 AND instance_id=$2 AND generation=$3)
- FROM nodes WHERE id=$1 FOR UPDATE`, node, report.InstanceId, report.TrafficGeneration).Scan(&currentHash, &previous, &currentLease)
+ FROM nodes WHERE id=$1 FOR UPDATE`, node, instance, report.TrafficGeneration).Scan(&currentHash, &previous, &currentLease)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && hash != "" && currentHash != hash {
 		return status.Error(codes.Unauthenticated, "invalid node token")
 	}
@@ -57,7 +64,7 @@ func recordAgentHeartbeat(ctx context.Context, db reportDB, node int64, report *
 			}
 			// A restart supersedes only this machine, never its peers.
 			if _, err = tx.Exec(ctx, `INSERT INTO machine_usage_cursors(node_id,instance_id,generation) VALUES($1,$2,$3)
-    ON CONFLICT(node_id,instance_id) DO UPDATE SET generation=excluded.generation,last_sequence=0`, node, report.InstanceId, *generation); err != nil {
+    ON CONFLICT(node_id,instance_id) DO UPDATE SET generation=excluded.generation,last_sequence=0`, node, instance, *generation); err != nil {
 				return err
 			}
 		} else if !currentLease {

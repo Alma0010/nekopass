@@ -52,6 +52,7 @@ func TestRebuiltMachineReconnectsUsingOriginalNodeKey(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 2)
 	for _, engine := range []*Engine{a, b} {
+		engine.SetForwardingDirectory(t.TempDir())
 		go func() { done <- Run(runCtx, engine, "http://"+ln.Addr().String(), key) }()
 	}
 	defer func() {

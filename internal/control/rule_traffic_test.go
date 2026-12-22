@@ -118,7 +118,7 @@ func TestRuleTrafficUpgradeAndDiskReclamation(t *testing.T) {
  ALTER TABLE node_ddns_observations DROP CONSTRAINT node_ddns_observations_node_id_task_id_fkey;
  ALTER TABLE node_ddns DROP COLUMN task_id, ADD PRIMARY KEY(node_id);
  ALTER TABLE node_ip_state DROP COLUMN task_id, ADD PRIMARY KEY(node_id);
- DROP TABLE incremental_nodes,traffic_reports,billing_routes,usage_periods,incremental_usage,tunnel_handshake_claims,node_ddns_observations;
+ DROP TABLE machine_usage_cursors,incremental_nodes,traffic_reports,billing_routes,usage_periods,incremental_usage,tunnel_handshake_claims,node_ddns_observations;
  ALTER TABLE node_ip_recovery DROP COLUMN observation, DROP COLUMN durable;
  DROP TABLE rule_traffic_retirement,rule_traffic_minute;
  ALTER TABLE rule_events_legacy RENAME TO rule_events;

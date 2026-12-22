@@ -34,10 +34,10 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 	defer conn.Close()
 	client := pb.NewControlClient(conn)
 	// Services without the uninstall helper still need a stable metering identity.
-	if e.uninstallInstance == "" {
+	if e.uninstallInstance == "" && e.forwardingDir != "" {
 		if raw, err := os.ReadFile("/etc/machine-id"); err == nil && len(strings.TrimSpace(string(raw))) == 32 {
 			id := sha256.Sum256([]byte("nekopass-meter:" + e.forwardingDir + ":" + strings.TrimSpace(string(raw))))
-			e.uninstallInstance = hex.EncodeToString(id[:])
+			e.meteringInstance = hex.EncodeToString(id[:])
 		}
 	}
 	e.cache = newForwardingCache(e.forwardingDir, server, token)
@@ -122,6 +122,7 @@ func runSession(parent context.Context, e *Engine, client pb.ControlClient, serv
 			return err
 		}
 		report.TrafficGeneration = e.usage.lease()
+		report.MeteringInstance = e.meteringInstance
 		if report.Probe == lastProbe {
 			report.Probe = nil
 		}

@@ -35,11 +35,12 @@ type listener struct {
 	cancel  context.CancelFunc
 }
 type Engine struct {
-	forwardingDir string
-	cache         *forwardingCache
-	muxMu         sync.Mutex
-	muxCarriers   map[string]int
-	muxTotal      int
+	meteringInstance string
+	forwardingDir    string
+	cache            *forwardingCache
+	muxMu            sync.Mutex
+	muxCarriers      map[string]int
+	muxTotal         int
 
 	diagnosticRevision int64
 	diagnosticRunning  atomic.Bool

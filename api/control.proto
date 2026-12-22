@@ -48,6 +48,7 @@ message RuleUsage { int64 rule_id = 1; int64 traffic = 2; }
 message AgentMessage {
   int64 traffic_generation = 21;
   bool update_digest_supported = 22;
+  string metering_instance = 25;
   repeated Usage usage = 1;
   repeated RuleUsage rule_usage = 2;
   repeated int64 request_users = 3;
