@@ -67,7 +67,7 @@ const rules=[{id:1,user_id:2,node_id:0,ingress_group_id:42,ingress_group_name:gr
    assert.equal(calls.at(-1).body.ingress_group_id,42);assert.equal(calls.at(-1).body.listen_port,24005);
    await page.getByRole('button',{name:'规则详情',exact:true}).first().click();
    dlg=page.getByRole('dialog',{name:'规则详情',exact:true});await dlg.waitFor();
-   assert.match(await dlg.innerText(),/HK4-CVM-Ultra/);await dlg.getByRole('button',{name:'Close this dialog',exact:true}).click();
+   assert.match(await dlg.innerText(),/HK4-CVM-Ultra/);await dlg.getByRole('button',{name:'关闭此对话框',exact:true}).click();
    await page.locator('.rules-table .el-table__body-wrapper tbody tr').first().locator('label.el-checkbox').click();
    await page.getByRole('button',{name:'批量编辑',exact:true}).click();
    dlg=page.getByRole('dialog',{name:'批量编辑 1 条规则',exact:true});await dlg.waitFor();

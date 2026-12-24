@@ -53,6 +53,15 @@ const initial=()=>[fixture(1),fixture(2,{online:false}),fixture(3,{update_suppor
   assert.equal(await page.getByRole('button',{name:'检查更新',exact:true}).count(),0);
   assert.equal(await page.locator('.brand-logo').evaluate(el=>getComputedStyle(el).filter),'none');
   if(artifacts){fs.mkdirSync(artifacts,{recursive:true});await page.screenshot({path:path.join(artifacts,'nodes-color-logo.png')})}
+  await page.setViewportSize({width:390,height:844})
+  await page.locator('.resource-cards article').first().waitFor()
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  if(artifacts)await page.screenshot({path:path.join(artifacts,'nodes-mobile.png')})
+  await page.locator('.scope-strip button').filter({hasText:'离线'}).click()
+  assert.equal(await page.locator('.resource-cards article').count(),1)
+  await page.locator('.scope-strip button').filter({hasText:'全部'}).click()
+  await page.setViewportSize({width:1440,height:900})
+  await page.getByRole('row').filter({hasText:'node-11'}).waitFor()
   const batchAction=async name=>{
    await page.getByRole('button',{name:/^批量操作/}).click();
    await page.getByRole('menuitem',{name,exact:true}).click();

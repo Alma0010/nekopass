@@ -229,7 +229,7 @@ class PanelListenIPTests(unittest.TestCase):
         self.config.write_text('NEKOPASS_DATABASE_URL=' + uri + '\n', encoding='utf-8')
         info = {'User': self.service, 'EnvironmentFiles': f'{self.config} (ignore_errors=no)'}
         answer = subprocess.CompletedProcess([], 0, stdout='tls\n')
-        with (patch.dict(os.environ, PGPASSWORD='fixture', PGHOST='ignored'),
+        with (patch.object(os, 'environ', dict(os.environ, PGPASSWORD='fixture', PGHOST='ignored')),
               patch.object(self.module.subprocess, 'run', return_value=answer) as run):
             self.assertEqual(self.read_transport(self.service, self.root, info), 'tls')
         args = run.call_args.args[0]
@@ -251,7 +251,7 @@ class PanelListenIPTests(unittest.TestCase):
                 uri = f'postgres://panel%40local:fixture-pass%3A%25@{host}:5544/db%3Dfixture?sslmode={sslmode}'
                 self.config.write_text('NEKOPASS_DATABASE_URL=' + uri + '\n', encoding='utf-8')
                 answer = subprocess.CompletedProcess([], 0, stdout=mode + '\n')
-                with (patch.dict(os.environ, PGHOST='ignored', PGOPTIONS='ignored', PGSERVICE='ignored'),
+                with (patch.object(os, 'environ', dict(os.environ, PGHOST='ignored', PGOPTIONS='ignored', PGSERVICE='ignored')),
                       patch.object(self.module.subprocess, 'run', return_value=answer) as run):
                     self.assertEqual(self.read_transport(self.service, self.root, info), mode)
                     self.assertEqual(os.environ['PGHOST'], 'ignored')

@@ -71,7 +71,7 @@ class PublicGuardTests(unittest.TestCase):
 
     def checker(self, root, *args):
         return subprocess.run([sys.executable, str(ROOT / 'scripts/check-public.py'),
-                               '--root', str(root), *args], capture_output=True, text=True)
+                               '--root', str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="backslashreplace")
 
     def test_force_added_ignored_credentials_blocked(self):
         with tempfile.TemporaryDirectory(dir=ROOT / '.local') as directory:
@@ -110,7 +110,7 @@ class PublicGuardTests(unittest.TestCase):
             token = secrets.token_hex(32)
             (root / 'agent.env').write_text('NEKOPASS_NODE_TOKEN=' + token)
             self.git(root, 'add', 'agent.env')
-            result = subprocess.run(['git', '-C', str(root), 'commit', '-m', 'Blocked fixture'], capture_output=True, text=True)
+            result = subprocess.run(['git', '-C', str(root), 'commit', '-m', 'Blocked fixture'], capture_output=True, text=True, encoding="utf-8", errors="backslashreplace")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('runtime-or-credential-file', result.stderr)
             self.assertNotIn(token, result.stdout + result.stderr)
@@ -132,7 +132,7 @@ class PublicGuardTests(unittest.TestCase):
             remote = root / 'remote.git'
             subprocess.run(['git', 'init', '--bare', '-q', str(remote)], check=True, capture_output=True)
             self.git(root, 'remote', 'add', 'fixture', str(remote))
-            result = subprocess.run(['git', '-C', str(root), 'push', 'fixture', 'HEAD:refs/heads/main'], capture_output=True, text=True)
+            result = subprocess.run(['git', '-C', str(root), 'push', 'fixture', 'HEAD:refs/heads/main'], capture_output=True, text=True, encoding="utf-8", errors="backslashreplace")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('database-password', result.stdout + result.stderr)
             self.assertNotIn(token, result.stdout + result.stderr)

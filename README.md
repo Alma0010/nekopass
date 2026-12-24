@@ -18,6 +18,12 @@ wget https://github.com/Alma0010/nekopass/releases/latest/download/install-panel
 
 [面板安装选项](docs/guide/panel.md) · [安装节点](docs/guide/node.md) · [转发规则](docs/guide/rules.md)
 
+## 日常操作
+
+- 按 Ctrl + K（Mac 用 ⌘ K）搜索页面。输入至少两个字符可跨页查找规则，管理员还可查找节点和用户。
+- 在后台首页点击离线数量查看异常节点。节点列表每页最多显示 50 个，全选包含所有页的筛选结果。
+- 在「表格设置」调整列宽、列顺序和行距。在手机上，常用操作直接显示在卡片上，其他操作收在「更多」里。
+
 ## 更新和维护
 
 运行 `sudo nekopassctl` 打开服务菜单。也可以直接执行常用命令。

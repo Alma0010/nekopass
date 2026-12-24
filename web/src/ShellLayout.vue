@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import Icon from './Icon.vue'
+import QuickSearch from './QuickSearch.vue'
 import BrandLogo from './BrandLogo.vue'
 import { api, type Me } from './api'
 import { applyTheme } from './theme'
@@ -30,6 +31,7 @@ function retry() { location.reload() }
   <header class="topbar">
    <div class="topbar-brand"><button class="mobile-menu icon-button" aria-label="打开菜单" :aria-expanded="menuOpen" aria-controls="sidebar-navigation" @click="menuOpen=!menuOpen"><Icon name="menu" /></button><a :href="me?.is_admin && (admin || !site.features.users) ? '/admin' : '/'" :aria-label="site.name"><BrandLogo /><span class="brand-site-name">{{site.name}}</span><span v-if="admin && allowed" class="admin-area-badge">管理后台</span></a></div>
    <div class="topbar-actions">
+    <QuickSearch v-if="me && allowed" :links="links" :admin="!!admin" />
     <a v-if="admin && allowed && site.features.users" class="area-link" href="/">返回用户端</a><a v-else-if="!admin && me?.is_admin" class="area-link" href="/admin">管理后台</a>
     <el-dropdown v-if="me && allowed" trigger="click"><el-button class="account-button"><span class="account-name">{{ me.username }}</span><span class="account-divider"></span><Icon name="user" /></el-button><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="site.features.users"><a href="/profile">个人中心</a></el-dropdown-item><el-dropdown-item :divided="site.features.users" @click="logout">退出登录</el-dropdown-item></el-dropdown-menu></template></el-dropdown>
     <el-skeleton v-else class="account-loading" animated><template #template><el-skeleton-item variant="text" /></template></el-skeleton>

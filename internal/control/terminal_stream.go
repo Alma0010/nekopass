@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"net"
 	"sync"
-	"time"
 
 	pb "github.com/nekopass/nekopass/internal/protocol"
 	"google.golang.org/grpc/codes"
@@ -132,5 +131,3 @@ func (s *StreamServer) Terminal(st pb.Control_TerminalServer) error {
 	}
 	return nil
 }
-
-const terminalLimit = 30 * time.Minute

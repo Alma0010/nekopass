@@ -31,7 +31,12 @@ const server=http.createServer((req,res)=>{
    }
    if(endpoint.endsWith('/admin/nodes'))return route.fulfill({json:[{id:1,name:'在线节点',enabled:true,online:true,public_address:'example.test',group_ids:[],allowed_ingress_ids:[],network_interfaces:[],tunnel_security:'none',update_status:null,update_supported:true,agent_version:'dev',sync_error:'',applied_revision:1,config_revision:1,ingress_enabled:true,port_min:1024,port_max:65535},{id:2,name:'离线节点',enabled:true,online:false,group_ids:[],allowed_ingress_ids:[],network_interfaces:[],tunnel_security:'none',update_status:null,sync_error:'',applied_revision:1,config_revision:1,port_min:1024,port_max:65535}]});
    if(endpoint.endsWith('/admin/announcements')||endpoint.endsWith('/admin/tickets'))return route.fulfill({json:{items:[],total:0,page:1}});
-   if(endpoint.endsWith('/admin/users')||endpoint.endsWith('/admin/plans')||endpoint.endsWith('/admin/node-groups'))return route.fulfill({json:[]});
+   if(endpoint.endsWith('/search')){
+    assert.deepEqual(route.request().postDataJSON(),{query:'example.test',admin:true})
+    return route.fulfill({json:[{kind:'node',id:1,name:'在线节点',detail:'example.test'}]})
+   }
+   if(endpoint.endsWith('/admin/users'))return route.fulfill({json:[{id:5,username:'fixture@example.test',enabled:true,rule_count:3,traffic_bytes:1024}]})
+   if(endpoint.endsWith('/admin/plans')||endpoint.endsWith('/admin/node-groups'))return route.fulfill({json:[]});
    return route.fulfill({json:{site_name:'Nekopass'}});
   });
   const base='http://127.0.0.1:'+server.address().port;
@@ -58,8 +63,50 @@ const server=http.createServer((req,res)=>{
   await page.setViewportSize({width:390,height:1080});await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().right<=1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'mobile page overflow');await page.screenshot({path:path.join(output,'mobile.png'),fullPage:true});
   await page.setViewportSize({width:320,height:1080});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'small mobile page overflow');
   await page.setViewportSize({width:1440,height:1000});
+  await page.keyboard.press('Control+k')
+  const palette=page.getByRole('combobox',{name:'快捷搜索内容'})
+  await palette.fill('x')
+  await page.waitForTimeout(350)
+  assert(!requests.some(p=>p.endsWith('/search')))
+  await palette.fill('example.test')
+  await page.getByRole('option',{name:/在线节点/}).waitFor()
+  await page.screenshot({path:path.join(output,'search.png')})
+  await palette.press('Enter')
+  await page.getByRole('dialog',{name:'编辑节点'}).waitFor()
+  assert.equal(new URL(page.url()).search,'')
+  await page.goto(base+'/admin/users')
+  await page.setViewportSize({width:360,height:780})
+  await page.locator('.user-cards article').waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  await page.screenshot({path:path.join(output,'users-mobile.png'),animations:'disabled'})
+  await page.locator('.user-cards').getByRole('button',{name:'编辑'}).click()
+  await page.getByRole('dialog',{name:'编辑用户'}).waitFor()
+  await page.getByRole('button',{name:'取消',exact:true}).click()
+  await page.getByRole('dialog',{name:'编辑用户'}).waitFor({state:'hidden'})
+  await page.setViewportSize({width:1440,height:1000})
+  await page.goto(base+'/admin')
+  await page.getByTestId('admin-overview').waitFor()
   empty=true;await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByText('等待流量采样',{exact:true}).waitFor();await page.getByText('暂无订单',{exact:true}).waitFor();await page.getByText('暂无待处理工单',{exact:true}).waitFor();empty=false;
-  await page.goto(base+'/admin/nodes?status=offline');await page.getByText('仅显示已启用的离线节点',{exact:false}).waitFor();assert.equal(await page.locator('.el-table__body-wrapper').getByText('在线节点',{exact:true}).count(),0);await page.getByRole('button',{name:'显示全部节点'}).click();await page.locator('.el-table__body-wrapper').getByText('在线节点',{exact:true}).waitFor();
+  await page.goto(base+'/admin/nodes?status=offline');await page.getByRole('button',{name:/离线\s*1/,pressed:true}).waitFor();await page.locator('.el-table__body-wrapper').getByText('离线节点',{exact:true}).waitFor();assert.equal(await page.locator('.el-table__body-wrapper').getByText('在线节点',{exact:true}).count(),0);await page.getByRole('button',{name:'重置筛选'}).click();await page.locator('.el-table__body-wrapper').getByText('在线节点',{exact:true}).waitFor();
+  await page.route('**/api/v1/admin/nodes',route=>route.fulfill({json:Array.from({length:121},(_,i)=>({
+   id:i+1,name:'fleet-'+(i+1),enabled:true,online:true,group_ids:[],network_interfaces:[],update_status:null,sync_error:''
+  }))}))
+  await page.goto(base+'/admin/nodes')
+  const rows=page.locator('.resource-table .el-table__body-wrapper tbody tr')
+  await rows.first().waitFor()
+  assert.equal(await rows.count(),50)
+  await page.getByRole('checkbox',{name:'全选当前筛选结果'}).click()
+  await page.locator('.node-selection').filter({hasText:'已选 121'}).waitFor()
+  await page.locator('.node-pagination .btn-next').click()
+  await rows.first().getByText('fleet-51',{exact:true}).waitFor()
+  await page.locator('.node-pagination .btn-next').click()
+  await rows.first().getByText('fleet-101',{exact:true}).waitFor()
+  assert.equal(await rows.count(),21)
+  assert.equal(await rows.locator('input:checked').count(),21)
+  await page.getByRole('textbox',{name:'搜索节点'}).fill('fleet-101')
+  await page.locator('.node-selection').waitFor({state:'hidden'})
+  assert.equal(await rows.count(),1)
+  await page.unroute('**/api/v1/admin/nodes')
   for(const target of ['nodes','users','announcements']){await page.goto(base+'/admin/'+target+'?create=1');const dialog=page.getByRole('dialog');await dialog.waitFor();assert.equal(new URL(page.url()).searchParams.has('create'),false,'create shortcut was not consumed');await page.getByRole('button',{name:'取消',exact:true}).count().then(async n=>{if(n)await page.getByRole('button',{name:'取消',exact:true}).last().click()})}
   await page.goto(base+'/admin/tickets?status=waiting_staff&priority=high');await page.getByText('暂无工单',{exact:true}).waitFor();assert.ok(requests.some(p=>p.includes('/admin/tickets?page=1&status=waiting_staff&priority=high')));
   assert.deepEqual(errors,[]);console.log('PASS dashboard data, live refresh, range controls, dark/light/mobile layout, empty states, and actionable shortcuts');

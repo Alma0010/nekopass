@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import pathlib
+import signal
 import socket
 import subprocess
 import tempfile
@@ -46,7 +47,17 @@ def main():
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
     with tempfile.TemporaryDirectory(prefix='nekopass-startup-test-') as directory, tempfile.TemporaryFile() as logs:
-        child = subprocess.Popen([str(binary), '-http', '127.0.0.1:' + str(port), '-grpc', '127.0.0.1:0', '-web', directory], env=env, stdout=logs, stderr=logs)
+        flags = 0
+        if os.name == 'nt':
+            import ctypes
+            # CTRL_BREAK is scoped to the child process group and needs a shared console.
+            kernel = ctypes.windll.kernel32
+            if not kernel.GetConsoleCP():
+                if not kernel.AllocConsole():
+                    raise ctypes.WinError()
+                ctypes.windll.user32.ShowWindow(kernel.GetConsoleWindow(), 0)
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP
+        child = subprocess.Popen([str(binary), '-http', '127.0.0.1:' + str(port), '-grpc', '127.0.0.1:0', '-web', directory], env=env, stdout=logs, stderr=logs, creationflags=flags)
         try:
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
@@ -60,7 +71,10 @@ def main():
                     time.sleep(0.1)
             else:
                 raise RuntimeError('Panel startup health check timed out')
-            child.terminate()
+            if os.name == 'nt':
+                child.send_signal(signal.CTRL_BREAK_EVENT)
+            else:
+                child.terminate()
             if child.wait(timeout=5) != 0:
                 raise RuntimeError('Panel did not shut down cleanly')
         finally:

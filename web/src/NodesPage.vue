@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {openRequested,copyValue,guardEditor,rememberFilters,useCards,useShortcuts} from './workspace'
 import { copyText } from './clipboard'
 import { ref, reactive, watch,computed,onMounted,onUnmounted } from 'vue'
 import {consumeCreateIntent} from './page'
@@ -21,6 +22,13 @@ import {nodeTLSDefaults as tlsDefaults,nodeTLSConfig as tlsConfig,applyNodeTrans
 const props=withDefaults(defineProps<{ nodes: Node[]; groups: NodeGroup[]; view?: 'nodes' | 'groups'; viewerId: number }>(), {view:'nodes'})
 const nodeScope=ref(new URLSearchParams(location.search).get('status')==='offline'?'offline':'')
 const nodeSearch=ref(''), nodeGroup=ref(0), selectedIDs=ref(new Set<number>())
+const cards=useCards()
+if(props.view==='nodes' && props.viewerId){
+ rememberFilters('nodes:'+props.viewerId,[nodeSearch,nodeGroup,nodeScope])
+ if(new URLSearchParams(location.search).get('status')==='offline'){
+  nodeScope.value='offline';nodeGroup.value=0;nodeSearch.value=''
+ }
+}
 const groupDDNSId=ref(0)
 const nodeTable = ref<SortableTable>()
 function nodeStatus(node: Node) {
@@ -45,28 +53,54 @@ const nodeColumns: DataColumn<Node>[] = [
 const {
   columns, displayColumns, settings, saveSettings, sortChanged, resizeColumn, sortRows,
 } = useTableLayout(() => `nekopass:table:nodes:${props.viewerId}`, nodeColumns, nodeTable)
-const visibleNodes=computed(()=>{
+const scopes=[
+ {value:'',label:'全部',test:(_:Node)=>true},
+ {value:'online',label:'在线',test:(n:Node)=>n.enabled&&n.online},
+ {value:'offline',label:'离线',test:(n:Node)=>n.enabled&&!n.online},
+ {value:'error',label:'同步异常',test:(n:Node)=>!!n.sync_error},
+ {value:'updating',label:'更新中',test:(n:Node)=>['running','queued'].includes(n.update_status?.state||'')},
+ {value:'disabled',label:'已停用',test:(n:Node)=>!n.enabled}
+]
+const scopeCounts=computed(()=>{
+ const counts=scopes.map(scope=>({...scope,count:0}))
+ for(const node of matchingNodes.value){
+  for(const scope of counts)if(scope.test(node))scope.count++
+ }
+ return counts
+})
+const matchingNodes=computed(()=>{
  const search=nodeSearch.value.trim().toLowerCase()
  const filtered=props.nodes.filter(node=>{
-  if(nodeScope.value==='offline'&&!(node.enabled&&!node.online))return false
-  if(nodeScope.value==='online'&&!(node.enabled&&node.online))return false
-  if(nodeScope.value==='disabled'&&node.enabled)return false
   if(nodeGroup.value&& !node.group_ids.includes(nodeGroup.value))return false
   return !search||`${node.name} ${node.public_address||''}`.toLowerCase().includes(search)
  })
- return sortRows(filtered)
+ return filtered
 })
+const visibleNodes=computed(()=>{
+ const scope=scopes.find(s=>s.value===nodeScope.value)||scopes[0]
+ return sortRows(matchingNodes.value.filter(scope.test))
+})
+const nodePage=ref(1)
+const nodePageSize=50
+const nodeRows=computed(()=>{
+ const start=(nodePage.value-1)*nodePageSize
+ return visibleNodes.value.slice(start,start+nodePageSize)
+})
+watch(nodePage,()=>{selectionAnchor=0;dragStart=null})
 const selectedNodes=computed(()=>visibleNodes.value.filter(node=>selectedIDs.value.has(node.id)))
 const allVisibleSelected=computed(()=>visibleNodes.value.length>0&&selectedNodes.value.length===visibleNodes.value.length)
 let selectionAnchor=0
 let dragStart:{id:number;selected:boolean}|null=null
 watch([nodeScope,nodeSearch,nodeGroup],()=>{
+ nodePage.value=1
  selectedIDs.value.clear();selectionAnchor=0;dragStart=null
  if(nodeScope.value!=='offline'&&new URLSearchParams(location.search).get('status')==='offline'){
   const url=new URL(location.href);url.searchParams.delete('status');history.replaceState(null,'',url.pathname+url.search)
  }
 })
 watch(visibleNodes,nodes=>{
+ nodePage.value=Math.min(nodePage.value,Math.max(1,Math.ceil(nodes.length/nodePageSize)))
+ if(!selectedIDs.value.size&&!selectionAnchor)return
  const ids=new Set(nodes.map(node=>node.id))
  for(const id of selectedIDs.value)if(!ids.has(id))selectedIDs.value.delete(id)
  if(!ids.has(selectionAnchor))selectionAnchor=0
@@ -109,7 +143,7 @@ function preventDuplicateClick(event:MouseEvent){
 function checkboxChanged(id:number,event:Event){
  selectNode(id,(event.target as HTMLInputElement).checked);selectionAnchor=id
 }
-onMounted(()=>{if(props.view==='nodes'&&consumeCreateIntent())editNode()})
+onMounted(()=>{if(props.view==='nodes'){if(consumeCreateIntent())editNode();else openRequested(props.nodes,editNode)}})
 const emit = defineEmits<{ refresh: [] }>()
 const updatingNode=ref(0),removingNode=ref(0),bulkUpdating=ref(false),bulkRemoving=ref(false),batchDone=ref(0),batchTotal=ref(0),batchResultOpen=ref(false)
 const batchCreateOpen=ref(false)
@@ -185,8 +219,14 @@ async function act(f: () => Promise<void>) { busy.value = true; try { await f();
 async function saveNode() { await act(async()=>{
  nodeForm.network_interfaces=interfaces.value.split(/[,\s]+/).filter(Boolean)
  const creating=!editID.value
+ const submitted=JSON.stringify([nodeForm,interfaces.value])
  const data=await api<{id:number;token:string;random?:{cipher:string;key:string}}>(creating?'admin/nodes':`admin/nodes/${editID.value}`,creating?'POST':'PUT',nodeForm)
- editID.value=data.id;nodeForm.token=data.token;if(data.random)nodeForm.random={...data.random};ElMessage.success(creating?'节点已创建，密钥已填入下方':'节点配置已保存，密钥可在下方复制')
+ const unchanged=submitted===JSON.stringify([nodeForm,interfaces.value])
+ editID.value=data.id
+ nodeForm.token=data.token
+ if(data.random)nodeForm.random={...data.random}
+ if(unchanged)closeNode.markSaved()
+ ElMessage.success(creating?'节点已创建，密钥已填入下方':'节点配置已保存，密钥可在下方复制')
 }) }
 
 async function saveGroup() { await act(async () => { await api(`admin/node-groups${groupID.value ? '/' + groupID.value : ''}`, groupID.value ? 'PUT' : 'POST', groupForm); groupDialog.value = false; ElMessage.success('节点组已保存') }) }
@@ -277,9 +317,20 @@ function runBatch(action:string){
  if(action==='update')void updateSelectedNodes()
  if(action==='remove')void removeSelectedNodes()
 }
+function openNodePage(id:number, page:'ddns'|'ip-recovery'){
+ location.assign('/admin/nodes/'+id+'/'+page)
+}
+const closeNode=guardEditor(nodeDialog,()=>[nodeForm,interfaces.value])
+useShortcuts(()=>[
+ {label:'添加节点',hint:'新建',run:()=>editNode()},
+ ...props.nodes.flatMap(n=>[
+  {label:n.name,hint:'编辑节点',keywords:n.public_address,run:()=>editNode(n)},
+  ...(n.enabled&&n.online?[{label:n.name,hint:'打开终端',keywords:n.public_address,run:()=>window.open('/admin/nodes/'+n.id+'/terminal','_blank','noopener')}]:[])
+ ])
+])
 </script>
 <template>
- <section class="surface">
+ <section class="surface nodes-panel">
   <div class="section-header">
    <strong>{{view === 'groups' ? '节点组管理' : '节点管理'}}</strong>
    <div class="admin-actions layout-actions">
@@ -299,23 +350,51 @@ function runBatch(action:string){
   <div class="section-body layout-stack">
    <nav class="admin-resource-tabs"><a href="/admin/nodes" :class="{active:view==='nodes'}">节点列表</a><a href="/admin/node_groups" :class="{active:view==='groups'}">节点组</a></nav>
    <div v-if="view==='nodes'" class="layout-stack">
+    <div class="scope-strip" role="group" aria-label="筛选节点状态">
+     <button v-for="entry in scopeCounts" :key="entry.value" :aria-pressed="nodeScope===entry.value" @click="nodeScope=entry.value"><i v-if="entry.value" :class="['state-dot',entry.value]"/>{{entry.label}} <b>{{entry.count}}</b></button>
+    </div>
     <div class="node-filters layout-toolbar">
      <el-input v-model="nodeSearch" aria-label="搜索节点" placeholder="搜索名称、公网地址" clearable />
-     <el-select v-model="nodeScope" aria-label="筛选节点状态" placeholder="全部状态">
-      <el-option label="全部状态" value="" /><el-option label="在线" value="online" />
-      <el-option label="离线" value="offline" /><el-option label="已停用" value="disabled" />
-     </el-select>
      <el-select v-model="nodeGroup" aria-label="筛选节点组" filterable>
       <el-option label="全部节点组" :value="0" />
       <el-option v-for="group in groups" :key="group.id" :label="group.name" :value="group.id" />
      </el-select>
+     <el-button v-if="nodeGroup||nodeSearch||nodeScope" link @click="nodeGroup=0;nodeSearch='';nodeScope=''">重置筛选</el-button>
+     <span v-if="visibleNodes.length>nodePageSize" class="subtle">每页 {{nodePageSize}} 个 · 全选包含所有页的筛选结果</span>
      <span v-if="selectedNodes.length" class="subtle node-selection layout-actions">已选 {{selectedNodes.length}} / {{visibleNodes.length}}<el-button link type="primary" @click="selectVisible(false)">清空</el-button></span>
     </div>
-    <p v-if="nodeScope==='offline'" class="field-tip node-filter-tip">仅显示已启用的离线节点 <el-button link type="primary" @click="nodeScope=''">显示全部节点</el-button></p>
-    <el-table
+    <div v-if="cards" class="resource-cards">
+     <el-checkbox :model-value="allVisibleSelected" :indeterminate="!!selectedNodes.length&&!allVisibleSelected" @change="selectVisible(!!$event)">全选筛选结果（{{visibleNodes.length}}）</el-checkbox>
+     <article v-for="row in nodeRows" :key="row.id" :class="{picked:selectedIDs.has(row.id)}">
+      <header><el-checkbox :aria-label="'选择 '+row.name" :model-value="selectedIDs.has(row.id)" @change="selectNode(row.id,!!$event)"/><strong>{{row.name}}</strong>
+       <span><i :class="['state-dot',!row.enabled?'disabled':row.online?'online':'offline']"/>{{nodeStatus(row)}}</span></header>
+      <button v-if="row.public_address" class="address-link" @click="copyValue(row.public_address)">{{row.public_address}}</button>
+      <GroupTags :ids="row.group_ids" :groups="groups" empty-text="未分组"/>
+      <div class="card-meta"><span>{{row.agent_version||'未知版本'}}</span><span :class="{danger:row.sync_error}">{{nodeSyncStatus(row)}}</span><span>{{row.active_connections}} 连接</span></div>
+      <small v-if="row.update_status">{{updateStates[row.update_status.state]}} {{row.update_status.error}}</small>
+      <small class="danger" v-if="row.uninstall_status?.error">{{row.uninstall_status.error}}</small>
+      <div class="card-actions">
+       <el-button tag="a" :disabled="!row.online||!row.enabled" target="_blank" rel="noopener noreferrer" :href="row.online&&row.enabled?`/admin/nodes/${row.id}/terminal`:undefined"><Icon name="terminal"/>终端</el-button>
+       <el-button @click="editNode(row)"><Icon name="edit"/>编辑</el-button>
+       <el-dropdown trigger="click">
+        <el-button aria-label="更多节点操作">更多 ···</el-button>
+        <template #dropdown><el-dropdown-menu>
+         <el-dropdown-item @click="installation(row.id)">安装命令</el-dropdown-item>
+         <el-dropdown-item @click="updateNode(row)" :disabled="nodeActionInProgress||!row.online||!!row.uninstall_status||['queued','running'].includes(row.update_status?.state||'')">更新 Agent</el-dropdown-item>
+         <el-dropdown-item @click="openNodePage(row.id,'ddns')">DDNS</el-dropdown-item>
+         <el-dropdown-item @click="openNodePage(row.id,'ip-recovery')">自动换 IP</el-dropdown-item>
+         <el-dropdown-item divided v-if="row.uninstall_status?.state!=='queued'" :disabled="nodeActionInProgress" @click="removeNode(row)"><span class="danger">{{row.uninstall_status?.state==='failed'?'重试卸载':'卸载'}}</span></el-dropdown-item>
+         <el-dropdown-item v-if="row.uninstall_status || (row.bound&&!row.enabled&&!row.uninstall_supported)" :disabled="nodeActionInProgress" @click="removeNode(row,true)"><span class="danger">仅删除面板记录</span></el-dropdown-item>
+        </el-dropdown-menu></template>
+       </el-dropdown>
+      </div>
+     </article>
+     <el-empty v-if="!visibleNodes.length" description="暂无匹配的节点"/>
+    </div>
+    <el-table v-else
      ref="nodeTable"
      class="resource-table adjustable-table"
-     :data="visibleNodes"
+     :data="nodeRows"
      row-key="id"
      border
      empty-text="暂无匹配的节点"
@@ -345,7 +424,7 @@ function runBatch(action:string){
      >
       <template #default="{ row }">
        <template v-if="column.id === 'name'">{{ row.name }}</template>
-       <template v-else-if="column.id === 'public_address'">{{ row.public_address || '未配置' }}</template>
+       <template v-else-if="column.id === 'public_address'"><button v-if="row.public_address" class="address-link" title="复制公网地址" @click="copyValue(row.public_address)">{{row.public_address}}</button><span v-else>未配置</span></template>
        <GroupTags v-else-if="column.id === 'group_ids'" :ids="row.group_ids" :groups="groups" empty-text="未分组" />
        <template v-else-if="column.id === 'role'">
         <el-tag v-if="row.ingress_enabled" class="group-chip">入口</el-tag>
@@ -353,7 +432,7 @@ function runBatch(action:string){
         <span v-if="!row.ingress_enabled && !row.tunnel_exit_enabled" class="subtle">未启用</span>
        </template>
        <template v-else-if="column.id === 'status'">
-        <span :class="{ danger: row.uninstall_status?.state === 'failed' }">{{ nodeStatus(row) }}</span>
+        <span :class="{ danger: row.uninstall_status?.state === 'failed' }"><i :class="['state-dot',!row.enabled?'disabled':row.online?'online':'offline']"/>{{ nodeStatus(row) }}</span>
         <small v-if="row.uninstall_status?.error" class="danger">{{ row.uninstall_status.error }}</small>
        </template>
        <span v-else-if="column.id === 'sync'" :class="{ danger: row.sync_error }">{{ nodeSyncStatus(row) }}</span>
@@ -384,6 +463,9 @@ function runBatch(action:string){
       </template>
      </el-table-column>
     </el-table>
+    <el-pagination v-if="visibleNodes.length>nodePageSize" class="node-pagination"
+     v-model:current-page="nodePage" :page-size="nodePageSize" :total="visibleNodes.length"
+     :pager-count="cards?5:7" :layout="cards?'prev, pager, next':'total, prev, pager, next'"/>
    </div>
    <div v-else><el-table class="resource-table" :data="groups" empty-text="暂无节点组"><el-table-column prop="name" label="名称" min-width="170" /><el-table-column prop="description" label="说明" min-width="200" /><el-table-column label="节点数" width="100"><template #default="{ row }">{{ row.node_ids.length }}</template></el-table-column><el-table-column label="负载策略" min-width="150"><template #default="{row}">{{({least_connections:'加权最少连接',round_robin:'加权轮询',random:'加权随机'} as Record<string,string>)[row.strategy]||'加权最少连接'}}</template></el-table-column><el-table-column prop="plan_count" label="关联套餐" width="100" /><el-table-column prop="sort_order" label="显示顺序" width="100" /><el-table-column label="状态" width="76"><template #default="{ row }">{{ row.enabled ? '启用' : '停用' }}</template></el-table-column><el-table-column fixed="right" class-name="table-actions" label="操作" width="175"><template #default="{ row }"><el-button link type="primary" @click="editGroup(row)">编辑</el-button><el-button link type="primary" @click="groupDDNSId=row.id">DDNS</el-button><el-button link type="danger" :disabled="row.plan_count > 0" @click="removeGroup(row.id)">删除</el-button></template></el-table-column></el-table></div></div></section>
  <NodeGroupDDNSDialog :group-id="groupDDNSId" @close="groupDDNSId=0" />
@@ -406,7 +488,7 @@ function runBatch(action:string){
   </div>
   <template #footer><el-button @click="batchResultOpen=false">关闭</el-button></template>
  </el-dialog>
- <el-dialog v-model="nodeDialog" :title="editID ? '编辑节点' : '添加节点'" width="700px" top="4vh" class="managed-form-dialog"><el-form label-position="top" @submit.prevent="saveNode"><div class="form-grid"><el-form-item label="节点名称"><el-input v-model="nodeForm.name" maxlength="80" /></el-form-item><el-form-item label="公网 IP / 域名"><el-input v-model="nodeForm.public_address" placeholder="用于转发入口地址" /></el-form-item></div><el-form-item label="节点密钥"><el-input v-model="nodeForm.token" placeholder="留空保存后自动生成"><template #append><el-button :disabled="!nodeForm.token" @click="copyToken(nodeForm.token)">复制</el-button></template></el-input><span class="field-tip">留空保存会生成新密钥；修改已安装节点的密钥后，还需更新节点端的 NEKOPASS_NODE_TOKEN 并重启服务。</span></el-form-item><el-form-item label="备注（仅管理员可见）"><el-input v-model="nodeForm.notes" type="textarea" :rows="2" /></el-form-item><el-form-item label="所属节点组"><el-select v-model="nodeForm.group_ids" multiple filterable><el-option v-for="g in groups" :key="g.id" :label="g.name" :value="g.id" /></el-select></el-form-item><div class="form-section-title">转发设置</div><div class="form-grid"><el-form-item label="监听地址"><el-input v-model="nodeForm.listen_host" placeholder="0.0.0.0 或 ::" /></el-form-item><el-form-item label="节点总连接数上限"><LimitInput v-model="nodeForm.max_connections" unit="条" :max="1000000" /></el-form-item><el-form-item label="可分配端口起始"><el-input-number v-model="nodeForm.port_min" :min="1024" :max="65535" /></el-form-item><el-form-item label="可分配端口结束"><el-input-number v-model="nodeForm.port_max" :min="nodeForm.port_min" :max="65535" /></el-form-item><el-form-item label="目标建连超时 / 秒"><el-input-number v-model="nodeForm.dial_timeout_seconds" :min="1" :max="120" /></el-form-item><el-form-item label="UDP 会话空闲超时 / 秒"><el-input-number v-model="nodeForm.udp_idle_timeout_seconds" :min="10" :max="3600" /></el-form-item><el-form-item label="空闲连接超时 / 秒"><el-input-number v-model="nodeForm.idle_timeout_seconds" :min="10" :max="86400" /></el-form-item></div><NodeConnectionFields :groups="groups" :form="nodeForm" :nodes="nodes" :nodeID="editID" @edit-transport="protocolDialog=true" @edit-security="securityDialog=true"><template #ingress-actions><el-form-item label="TLS 入站"><el-button :disabled="!editID" plain @click="tlsInboundDialog=true">编辑 TLS 入站</el-button></el-form-item></template></NodeConnectionFields><div class="form-section-title">探针设置</div><div class="form-grid"><el-form-item label="采样间隔 / 秒"><el-input-number v-model="nodeForm.probe_interval_seconds" :min="2" :max="60" /></el-form-item><el-form-item label="磁盘监测路径"><el-input v-model="nodeForm.disk_path" placeholder="/" /></el-form-item></div><el-form-item label="统计网卡"><el-input v-model="interfaces" type="textarea" :rows="2" placeholder="留空自动选择默认路由网卡；手动填写时一行一个，如 eth0" /></el-form-item><el-form-item label="启用节点"><el-switch v-model="nodeForm.enabled" /><span class="field-tip switch-hint">停用会关闭该节点上的转发，保留主控连接和探针上报。</span></el-form-item></el-form><template #footer><el-button @click="nodeDialog = false">关闭</el-button><el-button type="primary" :loading="busy" @click="saveNode">保存并下发</el-button></template></el-dialog>
+ <el-dialog v-model="nodeDialog" :title="editID ? '编辑节点' : '添加节点'" width="700px" top="0" :before-close="closeNode" class="managed-form-dialog side-editor"><el-form label-position="top" @submit.prevent="saveNode"><div class="form-grid"><el-form-item label="节点名称"><el-input v-model="nodeForm.name" maxlength="80" /></el-form-item><el-form-item label="公网 IP / 域名"><el-input v-model="nodeForm.public_address" placeholder="用于转发入口地址" /></el-form-item></div><el-form-item label="节点密钥"><el-input v-model="nodeForm.token" placeholder="留空保存后自动生成"><template #append><el-button :disabled="!nodeForm.token" @click="copyToken(nodeForm.token)">复制</el-button></template></el-input><span class="field-tip">留空保存会生成新密钥；修改已安装节点的密钥后，还需更新节点端的 NEKOPASS_NODE_TOKEN 并重启服务。</span></el-form-item><el-form-item label="备注（仅管理员可见）"><el-input v-model="nodeForm.notes" type="textarea" :rows="2" /></el-form-item><el-form-item label="所属节点组"><el-select v-model="nodeForm.group_ids" multiple filterable><el-option v-for="g in groups" :key="g.id" :label="g.name" :value="g.id" /></el-select></el-form-item><div class="form-section-title">转发设置</div><div class="form-grid"><el-form-item label="监听地址"><el-input v-model="nodeForm.listen_host" placeholder="0.0.0.0 或 ::" /></el-form-item><el-form-item label="节点总连接数上限"><LimitInput v-model="nodeForm.max_connections" unit="条" :max="1000000" /></el-form-item><el-form-item label="可分配端口起始"><el-input-number v-model="nodeForm.port_min" :min="1024" :max="65535" /></el-form-item><el-form-item label="可分配端口结束"><el-input-number v-model="nodeForm.port_max" :min="nodeForm.port_min" :max="65535" /></el-form-item><el-form-item label="目标建连超时 / 秒"><el-input-number v-model="nodeForm.dial_timeout_seconds" :min="1" :max="120" /></el-form-item><el-form-item label="UDP 会话空闲超时 / 秒"><el-input-number v-model="nodeForm.udp_idle_timeout_seconds" :min="10" :max="3600" /></el-form-item><el-form-item label="空闲连接超时 / 秒"><el-input-number v-model="nodeForm.idle_timeout_seconds" :min="10" :max="86400" /></el-form-item></div><NodeConnectionFields :groups="groups" :form="nodeForm" :nodes="nodes" :nodeID="editID" @edit-transport="protocolDialog=true" @edit-security="securityDialog=true"><template #ingress-actions><el-form-item label="TLS 入站"><el-button :disabled="!editID" plain @click="tlsInboundDialog=true">编辑 TLS 入站</el-button></el-form-item></template></NodeConnectionFields><div class="form-section-title">探针设置</div><div class="form-grid"><el-form-item label="采样间隔 / 秒"><el-input-number v-model="nodeForm.probe_interval_seconds" :min="2" :max="60" /></el-form-item><el-form-item label="磁盘监测路径"><el-input v-model="nodeForm.disk_path" placeholder="/" /></el-form-item></div><el-form-item label="统计网卡"><el-input v-model="interfaces" type="textarea" :rows="2" placeholder="留空自动选择默认路由网卡；手动填写时一行一个，如 eth0" /></el-form-item><el-form-item label="启用节点"><el-switch v-model="nodeForm.enabled" /><span class="field-tip switch-hint">停用会关闭该节点上的转发，保留主控连接和探针上报。</span></el-form-item></el-form><template #footer><el-button @click="closeNode()">关闭</el-button><el-button type="primary" :loading="busy" @click="saveNode">保存并下发</el-button></template></el-dialog>
  <NodeSecurityDialog v-model="securityDialog" :initial="nodeForm" @saved="securitySaved"/>
  <TLSInboundsDialog v-model="tlsInboundDialog" v-model:tls-only="nodeForm.tls_inbound_only" :nodeID="editID" @saved="emit('refresh')" />
  <NodeProtocolsDialog v-model="protocolDialog" :initial="nodeForm" @saved="protocolsSaved" />

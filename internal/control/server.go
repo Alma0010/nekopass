@@ -172,6 +172,7 @@ func (s *Server) Handler(static http.Handler) http.Handler {
 	api.HandleFunc("DELETE /api/v1/admin/nodes/{id}/ddns/{task}", s.deleteDDNS)
 	api.HandleFunc("POST /api/v1/admin/nodes/{id}/ddns/{task}/run", s.runNodeDDNS)
 	api.HandleFunc("POST /api/v1/admin/nodes/{id}/ddns/run", s.runNodeDDNS)
+	api.HandleFunc("POST /api/v1/search", s.search)
 	api.HandleFunc("GET /api/v1/profile", s.profile)
 	api.HandleFunc("GET /api/v1/profile/auto-renew", commerce(s.autoRenew))
 	api.HandleFunc("PUT /api/v1/profile/auto-renew", commerce(s.saveAutoRenew))

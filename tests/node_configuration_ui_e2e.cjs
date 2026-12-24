@@ -55,7 +55,12 @@ const server=http.createServer((req,res)=>{
   assert.equal(await tlsInbounds.only.isChecked(),false);
   await tlsInbounds.label.click();
   await closeDialog(tlsInbounds.dialog);
-  await closeDialog(parent);
+  await parent.getByRole('button',{name:'关闭',exact:true}).last().click()
+  await page.getByRole('button',{name:'继续编辑'}).click()
+  assert(await parent.isVisible())
+  await parent.getByRole('button',{name:'关闭',exact:true}).last().click()
+  await page.getByRole('button',{name:'放弃修改'}).click()
+  await parent.waitFor({state:'hidden'})
   assert.equal(writes.length,0,'cancelling node edit must discard the TLS-only policy draft');
   await page.getByRole('row').filter({hasText:'配置测试节点'}).getByRole('button',{name:'编辑',exact:true}).click();
   tlsInbounds=await openTLSInbounds();

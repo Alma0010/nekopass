@@ -37,7 +37,7 @@ func startTerminal(parent context.Context, client pb.ControlClient, server, nonc
 	}
 	go func() {
 		defer func() { <-terminalSlots }()
-		ctx, cancel := context.WithTimeout(metadata.AppendToOutgoingContext(parent, "terminal-id", nonce), 31*time.Minute)
+		ctx, cancel := context.WithCancel(metadata.AppendToOutgoingContext(parent, "terminal-id", nonce))
 		defer cancel()
 		if terminalWS(ctx, server, nonce, addr) {
 			return

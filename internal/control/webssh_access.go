@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
-	"fmt"
 	pb "github.com/nekopass/nekopass/internal/protocol"
 	"golang.org/x/crypto/ssh"
 	"google.golang.org/grpc/codes"
@@ -16,12 +15,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 type sshAccess struct {
-	mu       sync.Mutex
-	verified map[string]time.Time
+	mu sync.Mutex
 }
 
 func (s *Server) sshDir() string {
@@ -33,39 +30,10 @@ func (s *Server) sshDir() string {
 	}
 	return filepath.Join(s.panelUpdateDir, "webssh")
 }
-func (s *Server) verificationKey(r *http.Request) string {
-	c, err := r.Cookie(s.sessionCookieName(r))
-	if err != nil || c.Value == "" {
-		return ""
-	}
-	u := current(r)
-	return Hash(fmt.Sprintf("%d:%s:%s:%s:%s", u.ID, u.PasswordHash, Hash(c.Value), s.clientIP(r), Hash(r.UserAgent())))
-}
-func (a *sshAccess) recent(key string, now time.Time, mark bool) bool {
-	if key == "" {
-		return false
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if mark {
-		if a.verified == nil {
-			a.verified = make(map[string]time.Time)
-		}
-		for k, t := range a.verified {
-			if !now.Before(t) {
-				delete(a.verified, k)
-			}
-		}
-		if len(a.verified) < 512 {
-			a.verified[key] = now.Add(15 * time.Minute)
-		}
-	}
-	return now.Before(a.verified[key])
-}
 func (s *Server) terminalStatus(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	key := s.verificationKey(r)
-	if err != nil || id <= 0 || !s.requestHTTPS(r) || !terminalOrigin(r) || key == "" || !current(r).IsAdmin {
+	cookie, ce := r.Cookie(s.sessionCookieName(r))
+	if err != nil || id <= 0 || !s.requestHTTPS(r) || !terminalOrigin(r) || ce != nil || cookie.Value == "" || !current(r).IsAdmin {
 		fail(w, 403, "请使用 HTTPS 和管理员账号")
 		return
 	}
@@ -81,7 +49,7 @@ func (s *Server) terminalStatus(w http.ResponseWriter, r *http.Request) {
 	} else if _, _, e := terminalKey(s.sshDir(), id); e != nil {
 		reason = "此节点尚未配对或密钥不可用，请检查主机公钥和授权"
 	}
-	writeJSON(w, 200, map[string]any{"name": name, "reason": reason, "verified": s.sshAccess.recent(key, time.Now(), false)})
+	writeJSON(w, 200, map[string]any{"name": name, "reason": reason})
 }
 
 // Provision the pinned host once, without exposing the client private key.

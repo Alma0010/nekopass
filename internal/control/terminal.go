@@ -12,11 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
-	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/time/rate"
 )
@@ -77,38 +75,9 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer ws.CloseNow()
-	ws.SetReadLimit(256)
-	ctx, cancel := context.WithTimeout(r.Context(), terminalLimit)
+	ws.SetReadLimit(32769)
+	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	auth, stop := context.WithTimeout(ctx, 10*time.Second)
-	typ, pwd, err := ws.Read(auth)
-	stop()
-	if err != nil {
-		return
-	}
-	key := s.verificationKey(r)
-	fresh := len(pwd) != 0
-	if !fresh {
-		if typ != websocket.MessageText || !s.sshAccess.recent(key, time.Now(), false) {
-			ws.Close(4401, "请验证管理员密码")
-			return
-		}
-	} else {
-		defer clear(pwd)
-		select {
-		case s.loginWorkers <- struct{}{}:
-		default:
-			return
-		}
-		ok := typ == websocket.MessageText && len(pwd) >= 12 && len(pwd) <= 72 && bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), pwd) == nil
-		clear(pwd)
-		<-s.loginWorkers
-		if !ok {
-			log.Warn("WebSSH reauthentication failed")
-			ws.Close(4401, "验证失败")
-			return
-		}
-	}
 	signer, host, err := terminalKey(dir, id)
 	if err != nil {
 		ws.Close(4403, "主控尚未授权此节点")
@@ -135,8 +104,6 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	defer log.Info("WebSSH disconnected")
 	onCancel := context.AfterFunc(ctx, func() { c.Close(); ws.CloseNow() })
 	defer onCancel()
-	var last atomic.Int64
-	start := time.Now()
 	go func() {
 		ticker := time.NewTicker(3 * time.Second)
 		defer ticker.Stop()
@@ -145,7 +112,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if time.Since(start)-time.Duration(last.Load()) > 10*time.Minute || !validate() {
+				if !validate() {
 					cancel()
 					return
 				}
@@ -180,9 +147,6 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.SetDeadline(time.Time{})
-	if fresh {
-		s.sshAccess.recent(key, time.Now(), true)
-	}
 	log.Info("WebSSH opened", "login", "root")
 	go func() {
 		ticker := time.NewTicker(25 * time.Second)
@@ -195,6 +159,12 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 				timer := time.AfterFunc(10*time.Second, cancel)
 				_, _, e := client.SendRequest("keepalive@openssh.com", true, nil)
 				timer.Stop()
+				// Keep browser-side proxies alive even when a background tab throttles timers.
+				if e == nil {
+					ping, stop := context.WithTimeout(ctx, 10*time.Second)
+					e = ws.Ping(ping)
+					stop()
+				}
 				if e != nil {
 					cancel()
 					return
@@ -203,7 +173,6 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	go func() { sh.Wait(); cancel() }()
-	ws.SetReadLimit(32769)
 	limit := rate.NewLimiter(150, 300)
 	for {
 		typ, data, e := ws.Read(ctx)
@@ -215,9 +184,6 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		}
 		if err = terminalInput(data, input, sh.WindowChange); err != nil {
 			return
-		}
-		if data[0] == 0 {
-			last.Store(int64(time.Since(start)))
 		}
 	}
 }

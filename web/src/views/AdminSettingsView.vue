@@ -85,7 +85,7 @@ async function copyKey(){try{await copyText(shownKey.value);ElMessage.success('�
 
 <template>
   <PageShell :me="me" :loading="loading" :error="error" active="settings" admin>
-    <section v-if="form" class="surface">
+    <section v-if="form" class="surface settings-panel">
       <div class="section-header">
         <strong>系统设置</strong>
         <el-button type="primary" :loading="busy" @click="save">保存设置</el-button>
@@ -265,4 +265,11 @@ async function copyKey(){try{await copyText(shownKey.value);ElMessage.success('�
 .settings-address { width: 100%; }
 .settings-address .el-input { flex: 1 1 240px; min-width: 0; }
 .settings-api .form-section-title { margin: 0; }
+@media(max-width:760px){
+ .settings-panel .settings-address{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .settings-panel :deep(.el-form-item__content){min-width:0;overflow-wrap:anywhere}
+ .settings-panel .settings-form :deep(.el-input-number){max-width:100%}
+ .settings-panel .settings-tabs :deep(.el-tabs__item){height:40px}
+ .settings-panel .settings-form :deep(.el-button){white-space:normal;min-height:38px;height:auto;line-height:1.4;margin-left:0}
+}
 </style>

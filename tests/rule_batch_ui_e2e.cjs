@@ -43,7 +43,35 @@ const rules=[1,2,3,4].map(id=>({id,user_id:2,node_id:10,node_name:'入口一',eg
    });
    await page.goto(base+(managed?'/admin/users/2/forward_rules':'/forward_rules'));
    await page.locator('.rules-table .el-table__body-wrapper tbody tr').first().waitFor();
+   if(!managed){
+    await page.keyboard.press('Control+k')
+    const search=page.getByRole('combobox',{name:'快捷搜索内容'})
+    await search.fill('a.example.test')
+    await page.getByRole('option',{name:/编辑规则/}).waitFor()
+    await search.press('Enter')
+    await search.waitFor({state:'hidden'})
+    const editor=page.getByRole('dialog',{name:'编辑规则',exact:true})
+    await editor.waitFor()
+    await cancelRule(editor)
+    await page.setViewportSize({width:390,height:844})
+    const cards=page.locator('.resource-cards article')
+    await cards.first().waitFor()
+    assert.equal(await cards.count(),rules.length)
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    await page.locator('.sidebar').waitFor({state:'hidden'})
+    await page.screenshot({path:path.join(artifacts,'rules-mobile.png')})
+    await cards.first().locator('label.el-checkbox').click()
+    await page.getByText('已选 1 条',{exact:true}).waitFor()
+    await page.setViewportSize({width:1440,height:1000})
+    await page.getByRole('button',{name:'取消选择'}).click()
+    await page.locator('.rules-table').waitFor()
+    await page.screenshot({animations:'disabled',path:path.join(artifacts,'rules-desktop.png')})
+   }
    const rows=()=>page.locator('.rules-table .el-table__body-wrapper tbody tr');
+   await rows().first().locator('label.el-checkbox').click()
+   await rows().nth(2).locator('label.el-checkbox').click({modifiers:['Shift']})
+   await page.getByText('已选 3 条',{exact:true}).waitFor()
+   await page.getByRole('button',{name:'取消选择'}).click()
    async function select(indices){for(const index of indices)await rows().nth(index).locator('label.el-checkbox').click()}
    async function open(){await page.getByRole('button',{name:'批量编辑',exact:true}).click();const dlg=page.getByRole('dialog',{name:/批量编辑 \d+ 条规则/});await dlg.waitFor();return dlg}
    async function option(dlg,id,label){await dlg.getByTestId(id).click();await page.getByRole('option',{name:label,exact:true}).click()}
@@ -52,12 +80,16 @@ const rules=[1,2,3,4].map(id=>({id,user_id:2,node_id:10,node_name:'入口一',eg
    const field=(dialog,label)=>dialog.getByText(label,{exact:true}).locator('..');
    async function selectField(dialog,label,value){await field(dialog,label).locator('.el-select').click();await page.getByRole('option',{name:value,exact:true}).click()}
    async function inspectUDP(dialog,disabled){await field(dialog,'转发类型').locator('.el-select').click();assert.equal(await page.getByRole('option',{name:'UDP',exact:true}).getAttribute('aria-disabled')==='true',disabled);await page.getByRole('option',{name:'TCP',exact:true}).click()}
-   async function cancelRule(dialog){await dialog.getByRole('button',{name:'取消',exact:true}).click();await dialog.waitFor({state:'hidden'})}
+   async function cancelRule(dialog,changed=false){
+    await dialog.getByRole('button',{name:'取消',exact:true}).click()
+    if(changed)await page.getByRole('button',{name:'放弃修改',exact:true}).click()
+    await dialog.waitFor({state:'hidden'})
+   }
    await page.getByRole('button',{name:'添加规则',exact:true}).click();let ruleDialog=page.getByRole('dialog',{name:'添加规则',exact:true});
    await ruleDialog.locator('.el-radio-button').filter({hasText:'单节点'}).click();
-   await selectField(ruleDialog,'入口','入口一');await inspectUDP(ruleDialog,true);await cancelRule(ruleDialog);
+   await selectField(ruleDialog,'入口','入口一');await inspectUDP(ruleDialog,true);await cancelRule(ruleDialog,true);
    await rows().nth(0).getByRole('button',{name:'编辑规则',exact:true}).click();ruleDialog=page.getByRole('dialog',{name:'编辑规则',exact:true});await inspectUDP(ruleDialog,true);await cancelRule(ruleDialog);
-   await rows().nth(2).getByRole('button',{name:'编辑规则',exact:true}).click();ruleDialog=page.getByRole('dialog',{name:'编辑规则',exact:true});await inspectUDP(ruleDialog,false);await cancelRule(ruleDialog);
+   await rows().nth(2).getByRole('button',{name:'编辑规则',exact:true}).click();ruleDialog=page.getByRole('dialog',{name:'编辑规则',exact:true});await inspectUDP(ruleDialog,false);await cancelRule(ruleDialog,true);
    await rows().nth(2).getByRole('button',{name:'复制规则',exact:true}).click();ruleDialog=page.getByRole('dialog',{name:'添加规则',exact:true});
    await ruleDialog.getByRole('button',{name:'确定',exact:true}).click();await page.getByText('此节点禁止创建新的 UDP 入站规则，请选择其他入口',{exact:true}).waitFor();assert.equal(calls.length,0);await cancelRule(ruleDialog);
    await select([0,1]);let dlg=await open();

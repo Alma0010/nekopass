@@ -29,8 +29,8 @@ export type Group = { id: number; user_id: number; name: string; rule_count: num
 export class APIError extends Error {
   constructor(message:string,readonly status:number,readonly code:string=''){super(message);this.name='APIError'}
 }
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const r = await fetch(`/api/v1/${path}`, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
+export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(`/api/v1/${path}`, { signal, method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
   const data = await r.json()
   if (!r.ok) {
     if (r.status === 401 && location.pathname !== '/login') location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search))

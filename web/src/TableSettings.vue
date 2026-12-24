@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import {
   defaultTableSettings, minColumnWidth, maxColumnWidth, normalizeTableSettings,
@@ -9,6 +9,11 @@ import {
 const props = defineProps<{ columns: LayoutColumn[]; settings: TableSettings }>()
 const emit = defineEmits<{ save: [settings: TableSettings] }>()
 const open = ref(false)
+const density = ref(document.documentElement.dataset.density || 'normal')
+watch(density, value => {
+  document.documentElement.dataset.density = value
+  try { localStorage.setItem('nekopass-density', value) } catch { /* This tab only */ }
+})
 const draft = ref(defaultTableSettings(props.columns))
 const sortColumn = ref('default')
 const direction = ref<SortDirection>('ascending')
@@ -50,6 +55,14 @@ function save() {
 <template>
   <el-button @click="show"><Icon name="settings" />表格设置</el-button>
   <el-dialog v-model="open" title="表格设置" width="510px" top="6vh" class="managed-form-dialog" append-to-body>
+    <div class="density-control">
+      <span>表格密度</span>
+      <el-radio-group v-model="density" aria-label="表格密度">
+        <el-radio-button value="compact">紧凑</el-radio-button>
+        <el-radio-button value="normal">标准</el-radio-button>
+        <el-radio-button value="relaxed">宽松</el-radio-button>
+      </el-radio-group>
+    </div>
     <div class="table-settings-sort">
       <label class="table-settings-field">
         <span>排序字段</span>

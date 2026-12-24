@@ -155,6 +155,29 @@ func TestRuleBatchEditSharedTLSPreservesSNIRouting(t *testing.T) {
 	securityStatus(t, w, 200)
 	var rule struct{ ID int64 }
 	json.Unmarshal(w.Body.Bytes(), &rule)
+	for _, q := range []string{"24443", "a.example.test"} {
+		for _, tc := range []struct {
+			actor int64
+			admin bool
+			want  bool
+		}{{f.user, false, true}, {f.admin, false, false}, {f.admin, true, true}} {
+			w = f.request(tc.actor, "search", "POST", map[string]any{"query": q, "admin": tc.admin})
+			securityStatus(t, w, 200)
+			var hits []searchHit
+			if err := json.Unmarshal(w.Body.Bytes(), &hits); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, hit := range hits {
+				if hit.Kind == "rule" && hit.ID == rule.ID && hit.Owner == f.user {
+					found = true
+				}
+			}
+			if found != tc.want {
+				t.Fatalf("search %q scope admin=%v actor=%d: found rule=%v", q, tc.admin, tc.actor, found)
+			}
+		}
+	}
 	edit := func(patch map[string]any, expected int) {
 		t.Helper()
 		securityStatus(t, f.request(f.user, "rules/batch", "POST", map[string]any{"ids": []int64{rule.ID}, "action": "edit", "patch": patch}), expected)

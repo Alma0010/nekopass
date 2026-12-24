@@ -375,7 +375,7 @@ class ExternalPostgresConfigTests(unittest.TestCase):
             exec(compile(self.payload, 'install-panel.sh:external_postgres', 'exec'), {})
 
     def configure(self):
-        with patch.dict(os.environ, {'NEKOPASS_INSTALL_DB_PASSWORD': r'fixture:@\ secret'}):
+        with patch.object(os, 'environ', dict(os.environ, **{'NEKOPASS_INSTALL_DB_PASSWORD': r'fixture:@\ secret'})):
             with self.assertRaises(SystemExit) as exit_status:
                 self.run_external('configure', '', '5544', 'fixture db', 'fixture:owner')
         self.assertEqual(exit_status.exception.code, 0)
@@ -408,7 +408,7 @@ class ExternalPostgresConfigTests(unittest.TestCase):
                              r'127.0.0.1:5544:fixture db:fixture\:owner:fixture\:@\\ secret' + '\n')
             return subprocess.CompletedProcess(args, 0, stdout='ok\n')
 
-        with (patch.dict(os.environ, {'PGHOST': 'ignored', 'PGPASSWORD': 'ignored', 'PGSERVICE': 'ignored'}),
+        with (patch.object(os, 'environ', dict(os.environ, **{'PGHOST': 'ignored', 'PGPASSWORD': 'ignored', 'PGSERVICE': 'ignored'})),
               patch.object(tempfile, 'NamedTemporaryFile', return_value=passfile),
               patch.object(subprocess, 'run', side_effect=query)):
             self.run_external('check')
@@ -438,7 +438,7 @@ class ExternalPostgresConfigTests(unittest.TestCase):
         query.assert_not_called()
 
     def test_rejects_database_name_that_pgx_would_trim(self):
-        with (patch.dict(os.environ, NEKOPASS_INSTALL_DB_PASSWORD='fixture-password'),
+        with (patch.object(os, 'environ', dict(os.environ, NEKOPASS_INSTALL_DB_PASSWORD='fixture-password')),
               self.assertRaises(SystemExit) as error):
             self.run_external('configure', '', '5544', '/fixture db', 'fixture:owner')
         self.assertIn('数据库名不能以 / 开头', error.exception.code)

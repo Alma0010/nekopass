@@ -192,9 +192,7 @@ func TestTerminalEndToEnd(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer w.CloseNow()
-	if e = w.Write(ctx, websocket.MessageText, []byte(pwd)); e != nil {
-		t.Fatal(e)
-	}
+	// The authenticated browser sends no password frame, even on the first connection.
 	for {
 		nonce := f.s.terminals.offer(id)
 		if nonce != "" {
@@ -236,9 +234,6 @@ func TestTerminalEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.CloseNow()
-	if err = second.Write(ctx, websocket.MessageText, nil); err != nil {
-		t.Fatal(err)
-	}
 	for {
 		nonce := f.s.terminals.offer(id)
 		if nonce != "" {
@@ -264,6 +259,13 @@ func TestTerminalEndToEnd(t *testing.T) {
 	_, _, e = w.Read(ctx)
 	if e == nil || ctx.Err() != nil {
 		t.Fatal("session did not terminate on logout")
+	}
+	if _, _, err = second.Read(ctx); err == nil || ctx.Err() != nil {
+		t.Fatal("second session did not terminate on logout")
+	}
+	if stale, err := dial(f.admin); err == nil {
+		stale.CloseNow()
+		t.Fatal("revoked session opened a new terminal")
 	}
 }
 
@@ -317,12 +319,7 @@ func attachTerminalPeer(t *testing.T, ctx context.Context, s *Server, nonce, tok
 	}()
 }
 
-func TestTerminalGrace(t *testing.T) {
-	var a sshAccess
-	now := time.Now()
-	if a.recent("one", now, false) || !a.recent("one", now, true) || a.recent("two", now, false) || !a.recent("one", now.Add(14*time.Minute), false) || a.recent("one", now.Add(15*time.Minute), false) {
-		t.Fatal("grace scope or expiry")
-	}
+func TestTerminalRoute(t *testing.T) {
 	route, ok := resolvePage("/admin/nodes/14/terminal")
 	if !ok || !route.admin || route.nodeID != 14 || route.file != "admin_node_terminal" {
 		t.Fatal("terminal route")
