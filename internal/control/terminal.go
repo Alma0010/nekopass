@@ -23,11 +23,11 @@ func terminalOrigin(r *http.Request) bool {
 	return r.Host != "" && len(r.Header.Values("Origin")) == 1 && r.Header.Get("Origin") == "https://"+r.Host && len(r.Header.Values("Authorization")) == 0 && r.URL.RawQuery == ""
 }
 
-func terminalKey(dir string, id int64) (ssh.Signer, ssh.PublicKey, error) {
-	if !filepath.IsAbs(dir) || id <= 0 {
+func terminalKey(dir string, id int64, machine string) (ssh.Signer, ssh.PublicKey, error) {
+	if !filepath.IsAbs(dir) || id <= 0 || (machine != "" && !validTerminalID(machine)) {
 		return nil, nil, os.ErrPermission
 	}
-	base := filepath.Join(dir, strconv.FormatInt(id, 10))
+	base := filepath.Join(dir, terminalBase(id, machine))
 	read := func(name string) ([]byte, error) {
 		info, err := os.Lstat(name)
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 8192 || info.Mode().Perm()&0037 != 0 {
@@ -63,9 +63,29 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "终端不可用")
 		return
 	}
+	machine := r.PathValue("machine")
+	scope := ""
+	pin := ""
+	if machine != "" {
+		if !validTerminalID(machine) {
+			fail(w, 403, "主机不可用")
+			return
+		}
+		for _, choice := range s.terminalChoices(id) {
+			if choice.ID == machine {
+				scope = choice.scope
+				pin = choice.Pin
+				break
+			}
+		}
+		if pin == "" {
+			fail(w, 403, "主机不可用")
+			return
+		}
+	}
 	user := current(r)
 	ip := s.clientIP(r)
-	log := slog.With("user_id", user.ID, "node_id", id, "source_ip", ip)
+	log := slog.With("user_id", user.ID, "node_id", id, "source_ip", ip, "machine", machine)
 	if !s.allowLogin("ip:terminal:"+ip, time.Now(), 8) || !s.allowLogin(fmt.Sprintf("terminal:%d", user.ID), time.Now(), 10) {
 		fail(w, 429, "请稍后重试")
 		return
@@ -78,8 +98,8 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(32769)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	signer, host, err := terminalKey(dir, id)
-	if err != nil {
+	signer, host, err := terminalKey(dir, id, scope)
+	if err != nil || pin != "" && ssh.FingerprintSHA256(host) != pin {
 		ws.Close(4403, "主控尚未授权此节点")
 		return
 	}
@@ -94,7 +114,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	if !validate() {
 		return
 	}
-	c, cleanup := s.terminals.open(ctx, id)
+	c, cleanup := s.terminals.open(ctx, id, machine)
 	if c == nil {
 		ws.Close(4429, "终端数量已达上限")
 		return
@@ -116,7 +136,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 					cancel()
 					return
 				}
-				k, h, e := terminalKey(dir, id)
+				k, h, e := terminalKey(dir, id, scope)
 				if e != nil || !bytes.Equal(k.PublicKey().Marshal(), signer.PublicKey().Marshal()) || !bytes.Equal(h.Marshal(), host.Marshal()) {
 					cancel()
 					return

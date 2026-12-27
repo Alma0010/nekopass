@@ -70,6 +70,8 @@ func (s *StreamServer) Connect(stream pb.Control_ConnectServer) error {
 	var generation int64
 	var version int32
 	var incremental bool
+	machine, validTerminal := terminalMachine(metadata.ValueFromIncomingContext(ctx, "terminal-machine"))
+	var registered bool
 	for {
 		var report *pb.AgentMessage
 		select {
@@ -130,7 +132,13 @@ func (s *StreamServer) Connect(stream pb.Control_ConnectServer) error {
 			return status.Error(codes.FailedPrecondition, publicOperationError(e))
 		}
 		generation = result.TrafficGeneration
-		result.TerminalNonce = s.Server.terminals.offer(node.ID)
+		if validTerminal {
+			if !registered {
+				defer s.Server.terminals.register(ctx, node.ID, machine)()
+				registered = true
+			}
+			result.TerminalNonce = s.Server.terminals.offer(node.ID, machine)
+		}
 		if version >= pb.MultiDDNSVersion {
 			result.DdnsPreview = s.Server.ddnsPreviews.exchange(node.ID, report.DdnsPreview)
 		}

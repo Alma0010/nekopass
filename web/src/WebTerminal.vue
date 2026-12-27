@@ -7,16 +7,23 @@ import '@xterm/xterm/css/xterm.css'
 import {api} from './api'
 const props=defineProps<{id:number}>()
 const name=ref('节点 '+props.id),ready=ref(false)
+type Machine={id:string,label:string,pin:string}
+const machines=ref<Machine[]>([])
+const selected=ref<Machine>()
 async function prepare(){
  if(location.protocol!=='https:'){status.value='请通过 HTTPS 打开面板';return}
  try{
- const state=await api<{name:string,reason:string}>(`admin/nodes/${props.id}/terminal/status`,'POST',{})
+ const state=await api<{name:string,reason:string,machines?:Machine[]}>(`admin/nodes/${props.id}/terminal/status`,'POST',{})
  if(!screen.value)return
  name.value=state.name
  document.title=state.name+' · WebSSH'
  if(state.reason){status.value=state.reason;return}
+ machines.value=state.machines??[{id:'',label:'旧版 Agent',pin:''}]
  ready.value=true
+ if(machines.value.length===1){
+ selected.value=machines.value[0]
  connect()
+ }else status.value='请选择要连接的主机'
  }catch{status.value='无法检查节点授权，请确认管理员登录状态'}
 }
 const screen=ref<HTMLElement>()
@@ -40,9 +47,9 @@ function disconnect(){
 onMounted(()=>{window.addEventListener('pagehide',disconnect);void prepare()})
 onBeforeUnmount(()=>{window.removeEventListener('pagehide',disconnect);disconnect()})
 function connect(){
- if(socket)return
+ if(socket||!selected.value)return
  if(location.protocol!=='https:'){status.value='请通过 HTTPS 打开面板';return}
- const ws=new WebSocket('wss://'+location.host+'/api/v1/admin/nodes/'+props.id+'/terminal')
+ const ws=new WebSocket('wss://'+location.host+'/api/v1/admin/nodes/'+props.id+'/terminal'+(selected.value.id?'/'+selected.value.id:''))
  socket=ws
  ws.binaryType='arraybuffer'
  status.value='正在连接…'
@@ -93,11 +100,18 @@ function connect(){
 </script>
 <template>
  <main class="terminal-page">
- <div class="ssh-bar"><strong>root · {{ name }}</strong><span role="status">{{status}}</span>
+ <div class="ssh-bar"><strong>root · {{ name }}<template v-if="connected&&selected"> · {{selected.label}}</template></strong><span role="status">{{status}}</span>
  <el-button v-if="connected" type="danger" plain size="small" @click="disconnect">断开</el-button></div>
  <form v-if="ready&&!connected" class="ssh-login" @submit.prevent="connect">
- <p>使用节点专用密钥登录 root。</p>
- <el-button native-type="submit" type="primary">重新连接</el-button>
+ <fieldset v-if="machines.length>1">
+ <legend>选择主机</legend>
+ <label v-for="m in machines" :key="m.id">
+ <input type="radio" name="machine" v-model="selected" :value="m">
+ <span>{{m.label}} {{m.id.slice(0,12)}}<small>{{m.pin}}</small></span>
+ </label>
+ </fieldset>
+ <p v-else>使用专用密钥连接 {{selected?.label}}。</p>
+ <el-button native-type="submit" type="primary" :disabled="!selected">连接终端</el-button>
  </form>
  <div v-show="connected" ref="screen" class="ssh-screen"></div>
 </main>
@@ -106,6 +120,10 @@ function connect(){
 .terminal-page{box-sizing:border-box;display:flex;flex-direction:column;height:100dvh;padding:12px}
 .ssh-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;overflow-wrap:anywhere}
 .ssh-bar span,.ssh-login p{color:var(--el-text-color-secondary);font-size:13px}
-.ssh-login{display:grid;gap:16px;margin:4vh auto;max-width:390px;line-height:1.7}
+.ssh-login{display:grid;gap:16px;margin:4vh auto;width:min(100%,460px);overflow:auto;line-height:1.7}
+.ssh-login fieldset{border:0;min-width:0;padding:0}
+.ssh-login label{display:flex;align-items:center;gap:10px;margin-top:8px;padding:12px;border:1px solid var(--el-border-color);border-radius:8px;cursor:pointer;overflow-wrap:anywhere}
+.ssh-login label:has(:checked){border-color:var(--el-color-primary)}
+.ssh-login small{display:block;color:var(--el-text-color-secondary)}
 .ssh-screen{background:#11151b;padding:10px;border-radius:8px;flex:1;min-height:0;overflow:hidden}
 </style>

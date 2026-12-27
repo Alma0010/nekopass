@@ -94,7 +94,11 @@ func terminalWS(ctx context.Context, server, nonce, addr string) bool {
 	target := "wss://" + strings.TrimSuffix(strings.TrimPrefix(server, "https://"), "/") + "/api/v1/node-terminal"
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	dial, stop := context.WithTimeout(ctx, 6*time.Second)
-	ws, resp, err := websocket.Dial(dial, target, &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Authorization": {auth[0]}, "Terminal-Id": {nonce}}})
+	headers := http.Header{"Authorization": {auth[0]}, "Terminal-Id": {nonce}}
+	if ids := md.Get("terminal-machine"); len(ids) == 1 {
+		headers.Set("Terminal-Machine", ids[0])
+	}
+	ws, resp, err := websocket.Dial(dial, target, &websocket.DialOptions{HTTPClient: client, HTTPHeader: headers})
 	stop()
 	if err != nil {
 		// 独立 gRPC 端口或旧主控可能不提供 WebSocket。

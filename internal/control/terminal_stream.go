@@ -16,16 +16,18 @@ import (
 // The regular heartbeat carries only a nonce. SSH ciphertext uses a separate RPC.
 type terminalRegistry struct {
 	mu       sync.Mutex
+	live     map[*terminalPresence]struct{}
 	sessions map[string]*terminalRequest
 }
 type terminalRequest struct {
+	machine          string
 	id               int64
 	offered, claimed bool
 	ctx              context.Context
 	pipe             net.Conn
 }
 
-func (t *terminalRegistry) open(ctx context.Context, id int64) (net.Conn, func()) {
+func (t *terminalRegistry) open(ctx context.Context, id int64, machine string) (net.Conn, func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.sessions == nil {
@@ -47,7 +49,7 @@ func (t *terminalRegistry) open(ctx context.Context, id int64) (net.Conn, func()
 	rand.Read(key)
 	nonce := hex.EncodeToString(key)
 	local, remote := net.Pipe()
-	t.sessions[nonce] = &terminalRequest{id: id, ctx: ctx, pipe: remote}
+	t.sessions[nonce] = &terminalRequest{machine: machine, id: id, ctx: ctx, pipe: remote}
 	return local, func() {
 		t.mu.Lock()
 		delete(t.sessions, nonce)
@@ -56,22 +58,22 @@ func (t *terminalRegistry) open(ctx context.Context, id int64) (net.Conn, func()
 		remote.Close()
 	}
 }
-func (t *terminalRegistry) offer(id int64) string {
+func (t *terminalRegistry) offer(id int64, machine string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for k, s := range t.sessions {
-		if s.id == id && !s.offered && s.ctx.Err() == nil {
+		if s.id == id && s.machine == machine && !s.offered && s.ctx.Err() == nil {
 			s.offered = true
 			return k
 		}
 	}
 	return ""
 }
-func (t *terminalRegistry) claim(id int64, k string) *terminalRequest {
+func (t *terminalRegistry) claim(id int64, k, machine string) *terminalRequest {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s := t.sessions[k]
-	if s == nil || s.id != id || !s.offered || s.claimed || s.ctx.Err() != nil {
+	if s == nil || s.id != id || s.machine != machine || !s.offered || s.claimed || s.ctx.Err() != nil {
 		return nil
 	}
 	s.claimed = true
@@ -89,7 +91,11 @@ func (s *StreamServer) Terminal(st pb.Control_TerminalServer) error {
 	if err != nil || !node.Enabled {
 		return denied
 	}
-	req := s.Server.terminals.claim(node.ID, keys[0])
+	machine, ok := terminalMachine(metadata.ValueFromIncomingContext(ctx, "terminal-machine"))
+	if !ok {
+		return denied
+	}
+	req := s.Server.terminals.claim(node.ID, keys[0], machine)
 	if req == nil {
 		return denied
 	}

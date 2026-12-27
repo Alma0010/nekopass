@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	pb "github.com/nekopass/nekopass/internal/protocol"
@@ -13,6 +15,35 @@ import (
 	"strings"
 	"time"
 )
+
+// Send a stable opaque selector, never the system machine-id. The selector
+// routes a connection only. SSH still authenticates the peer against its pin.
+func terminalIdentity(raw []byte, host ssh.PublicKey) string {
+	seed := strings.TrimSpace(string(raw))
+	if len(seed) != 32 {
+		seed = ssh.FingerprintSHA256(host)
+	}
+	sum := sha256.Sum256([]byte("nekopass-webssh:" + seed))
+	return hex.EncodeToString(sum[:])
+}
+func terminalContext(ctx context.Context, host ssh.PublicKey) context.Context {
+	if host == nil {
+		raw, err := os.ReadFile("/etc/ssh/ssh_host_ed25519_key.pub")
+		if err != nil {
+			return ctx
+		}
+		host, _, _, _, err = ssh.ParseAuthorizedKey(raw)
+		if err != nil || host.Type() != ssh.KeyAlgoED25519 {
+			return ctx
+		}
+	}
+	raw, _ := os.ReadFile("/etc/machine-id")
+	ctx = metadata.AppendToOutgoingContext(ctx, "terminal-machine", terminalIdentity(raw, host), "terminal-pin", ssh.FingerprintSHA256(host))
+	if name, err := os.Hostname(); err == nil && len(name) <= 253 && strings.IndexFunc(name, func(r rune) bool { return r < 33 || r > 126 }) < 0 {
+		ctx = metadata.AppendToOutgoingContext(ctx, "terminal-label", name)
+	}
+	return ctx
+}
 
 // PairTerminal runs only at installation. Verify the actual loopback SSH endpoint
 // against the local host key before sending its public half to the controller.
@@ -58,7 +89,7 @@ func PairTerminal(server, token string) error {
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	resp, e := pb.NewControlClient(client).PairTerminal(metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token), &pb.TerminalFrame{Data: ssh.MarshalAuthorizedKey(host)}, grpc.MaxCallRecvMsgSize(512))
+	resp, e := pb.NewControlClient(client).PairTerminal(metadata.AppendToOutgoingContext(terminalContext(ctx, host), "authorization", "Bearer "+token), &pb.TerminalFrame{Data: ssh.MarshalAuthorizedKey(host)}, grpc.MaxCallRecvMsgSize(512))
 	if e != nil {
 		return denied
 	}

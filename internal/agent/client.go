@@ -99,7 +99,7 @@ func Run(ctx context.Context, e *Engine, server, token string) error {
 }
 
 func runSession(parent context.Context, e *Engine, client pb.ControlClient, server string) error {
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancel(terminalContext(parent, nil))
 	defer cancel()
 	connectTimer := time.AfterFunc(8*time.Second, cancel)
 	stream, err := client.Connect(ctx)

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,20 +48,20 @@ func TestTerminalScope(t *testing.T) {
 	var reg terminalRegistry
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, closeSession := reg.open(ctx, 1)
+	_, closeSession := reg.open(ctx, 1, "")
 	defer closeSession()
-	if reg.offer(2) != "" {
+	if reg.offer(2, "") != "" {
 		t.Fatal("wrong recipient")
 	}
-	key := reg.offer(1)
-	if len(key) != 64 || reg.claim(2, key) != nil || reg.claim(1, key) == nil || reg.claim(1, key) != nil {
+	key := reg.offer(1, "")
+	if len(key) != 64 || reg.claim(2, key, "") != nil || reg.claim(1, key, "") == nil || reg.claim(1, key, "") != nil {
 		t.Fatal("nonce reuse")
 	}
-	_, stop := reg.open(ctx, 1)
+	_, stop := reg.open(ctx, 1, "")
 	defer stop()
-	key = reg.offer(1)
+	key = reg.offer(1, "")
 	cancel()
-	if reg.claim(1, key) != nil {
+	if reg.claim(1, key, "") != nil {
 		t.Fatal("expired terminal")
 	}
 	var buf bytes.Buffer
@@ -147,6 +148,10 @@ func TestTerminalPin(t *testing.T) {
 	}
 }
 func TestTerminalEndToEnd(t *testing.T) {
+	t.Run("legacy", func(t *testing.T) { testTerminalSession(t, false) })
+	t.Run("two machines", func(t *testing.T) { testTerminalSession(t, true) })
+}
+func testTerminalSession(t *testing.T, multi bool) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file modes")
 	}
@@ -176,40 +181,82 @@ func TestTerminalEndToEnd(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	firstID, secondID := "", ""
+	secondHost, secondClient := host, client
+	if multi {
+		firstID, secondID = strings.Repeat("a", 64), strings.Repeat("b", 64)
+		secondHost, _ = testSSHKey(t)
+		pair := func(machine string, h ssh.Signer) string {
+			q := metadata.NewIncomingContext(ctx, metadata.Pairs("authorization", "Bearer "+token, "terminal-machine", machine, "terminal-pin", ssh.FingerprintSHA256(h.PublicKey())))
+			resp, err := (&StreamServer{Server: f.s}).PairTerminal(q, &pb.TerminalFrame{Data: ssh.MarshalAuthorizedKey(h.PublicKey())})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(f.s.terminals.register(q, id, machine))
+			return string(resp.Data)
+		}
+		old := pair(firstID, host)
+		if old != strings.TrimSpace(string(ssh.MarshalAuthorizedKey(client.PublicKey()))) || pair(secondID, secondHost) == old {
+			t.Fatal("legacy reuse or machine isolation failed")
+		}
+		secondClient, _, e = terminalKey(dir, id, secondID)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = f.s.provisionTerminal(id, secondID, host.PublicKey()); e == nil {
+			t.Fatal("host pin replaced")
+		}
+		if got := f.s.terminalChoices(id); len(got) != 2 || got[0].ID != firstID || got[1].ID != secondID {
+			t.Fatalf("choices %+v", got)
+		}
+	}
 	srv := httptest.NewTLSServer(f.h)
 	defer srv.Close()
-	dial := func(uid int64) (*websocket.Conn, error) {
+	dial := func(uid int64, machine string) (*websocket.Conn, error) {
 		hdr := http.Header{"Origin": {srv.URL}, "Cookie": {"nekopass_session=" + f.tokens[uid]}}
-		ws, _, e := websocket.Dial(ctx, fmt.Sprintf("wss%s/api/v1/admin/nodes/%d/terminal", srv.URL[5:], id), &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: hdr})
+		if machine != "" {
+			machine = "/" + machine
+		}
+		ws, _, e := websocket.Dial(ctx, fmt.Sprintf("wss%s/api/v1/admin/nodes/%d/terminal", srv.URL[5:], id)+machine, &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: hdr})
 		return ws, e
 	}
-	if w, e := dial(f.user); e == nil {
+	if w, e := dial(f.user, firstID); e == nil {
 		w.CloseNow()
 		t.Fatal("non-admin connection")
 	}
-	w, e := dial(f.admin)
+	w, e := dial(f.admin, firstID)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer w.CloseNow()
 	// The authenticated browser sends no password frame, even on the first connection.
 	for {
-		nonce := f.s.terminals.offer(id)
+		nonce := f.s.terminals.offer(id, firstID)
 		if nonce != "" {
-			connect := func(auth string) (*websocket.Conn, error) {
-				ws, _, err := websocket.Dial(ctx, "wss"+srv.URL[5:]+"/api/v1/node-terminal", &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: http.Header{"Authorization": {"Bearer " + auth}, "Terminal-Id": {nonce}}})
+			connect := func(auth, machine string) (*websocket.Conn, error) {
+				header := http.Header{"Authorization": {"Bearer " + auth}, "Terminal-Id": {nonce}}
+				if machine != "" {
+					header.Set("Terminal-Machine", machine)
+				}
+				ws, _, err := websocket.Dial(ctx, "wss"+srv.URL[5:]+"/api/v1/node-terminal", &websocket.DialOptions{HTTPClient: srv.Client(), HTTPHeader: header})
 				return ws, err
 			}
-			if bad, err := connect(Secret()); err == nil {
+			if bad, err := connect(Secret(), firstID); err == nil {
 				bad.CloseNow()
 				t.Fatal("bad token")
 			}
-			ws, err := connect(token)
+			if multi {
+				if bad, err := connect(token, secondID); err == nil {
+					bad.CloseNow()
+					t.Fatal("wrong machine")
+				}
+			}
+			ws, err := connect(token, firstID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer ws.CloseNow()
-			if bad, err := connect(token); err == nil {
+			if bad, err := connect(token, firstID); err == nil {
 				bad.CloseNow()
 				t.Fatal("nonce replay")
 			}
@@ -229,15 +276,19 @@ func TestTerminalEndToEnd(t *testing.T) {
 	if e != nil || string(data) != "A" {
 		t.Fatal(e, string(data))
 	}
-	second, err := dial(f.admin)
+	second, err := dial(f.admin, secondID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer second.CloseNow()
 	for {
-		nonce := f.s.terminals.offer(id)
+		nonce := f.s.terminals.offer(id, secondID)
 		if nonce != "" {
-			attachTerminalPeer(t, ctx, f.s, nonce, token, host, client)
+			peerCtx := ctx
+			if multi {
+				peerCtx = metadata.AppendToOutgoingContext(ctx, "terminal-machine", secondID)
+			}
+			attachTerminalPeer(t, peerCtx, f.s, nonce, token, secondHost, secondClient)
 			break
 		}
 		select {
@@ -253,6 +304,27 @@ func TestTerminalEndToEnd(t *testing.T) {
 	if err != nil || string(again) != "B" {
 		t.Fatal("reuse", err)
 	}
+	if multi {
+		if err := os.Remove(base + "." + secondID + ".host"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := second.Read(ctx); err == nil || ctx.Err() != nil {
+			t.Fatal("machine revocation")
+		}
+		if err := w.Write(ctx, websocket.MessageBinary, []byte{0, 67}); err != nil {
+			t.Fatal(err)
+		}
+		if _, data, err := w.Read(ctx); err != nil || string(data) != "C" {
+			t.Fatal("unrelated session closed", err)
+		}
+		if _, err := f.p.Exec(ctx, "UPDATE nodes SET enabled=false WHERE id=$1", id); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := w.Read(ctx); err == nil || ctx.Err() != nil {
+			t.Fatal("node disable")
+		}
+		return
+	}
 	if _, e = f.p.Exec(ctx, "DELETE FROM sessions WHERE user_id=$1", f.admin); e != nil {
 		t.Fatal(e)
 	}
@@ -263,7 +335,7 @@ func TestTerminalEndToEnd(t *testing.T) {
 	if _, _, err = second.Read(ctx); err == nil || ctx.Err() != nil {
 		t.Fatal("second session did not terminate on logout")
 	}
-	if stale, err := dial(f.admin); err == nil {
+	if stale, err := dial(f.admin, firstID); err == nil {
 		stale.CloseNow()
 		t.Fatal("revoked session opened a new terminal")
 	}
@@ -333,19 +405,38 @@ func TestTerminalPair(t *testing.T) {
 	t.Setenv("NEKOPASS_WEBSSH_DIR", t.TempDir())
 	a, _ := testSSHKey(t)
 	b, _ := testSSHKey(t)
-	key, e := s.provisionTerminal(1, a.PublicKey())
+	key, e := s.provisionTerminal(1, "", a.PublicKey())
 	if e != nil {
 		t.Fatal(e)
 	}
-	same, e := s.provisionTerminal(1, a.PublicKey())
+	same, e := s.provisionTerminal(1, "", a.PublicKey())
 	if e != nil || same != key {
 		t.Fatal("pairing not idempotent")
 	}
-	if _, e = s.provisionTerminal(1, b.PublicKey()); e == nil {
+	if _, e = s.provisionTerminal(1, "", b.PublicKey()); e == nil {
 		t.Fatal("host replaced")
 	}
-	other, e := s.provisionTerminal(2, b.PublicKey())
+	other, e := s.provisionTerminal(2, "", b.PublicKey())
 	if e != nil || other == key {
 		t.Fatal("key reuse")
+	}
+}
+
+func TestTerminalMachineScope(t *testing.T) {
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for _, bad := range [][]string{{""}, {"../host"}, {strings.ToUpper(a)}, {a, b}, {strings.Repeat("z", 64)}} {
+		if _, ok := terminalMachine(bad); ok {
+			t.Fatal("invalid selector", bad)
+		}
+	}
+	var r terminalRegistry
+	_, done := r.open(context.Background(), 9, a)
+	defer done()
+	if r.offer(9, b) != "" || r.offer(9, "") != "" || r.offer(8, a) != "" {
+		t.Fatal("wrong offer")
+	}
+	nonce := r.offer(9, a)
+	if nonce == "" || r.claim(9, nonce, b) != nil || r.claim(9, nonce, "") != nil || r.claim(9, nonce, a) == nil || r.claim(9, nonce, a) != nil {
+		t.Fatal("claim scope")
 	}
 }

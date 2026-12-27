@@ -8,6 +8,7 @@ import (
 	pb "github.com/nekopass/nekopass/internal/protocol"
 	"golang.org/x/crypto/ssh"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"net/http"
 	"os"
@@ -44,18 +45,19 @@ func (s *Server) terminalStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := ""
+	var choices []terminalChoice
 	if !enabled || !online {
 		reason = "节点未启用或已离线"
-	} else if _, _, e := terminalKey(s.sshDir(), id); e != nil {
+	} else if choices = s.terminalChoices(id); len(choices) == 0 {
 		reason = "此节点尚未配对或密钥不可用，请检查主机公钥和授权"
 	}
-	writeJSON(w, 200, map[string]any{"name": name, "reason": reason})
+	writeJSON(w, 200, map[string]any{"name": name, "reason": reason, "machines": choices})
 }
 
 // Provision the pinned host once, without exposing the client private key.
-func (s *Server) provisionTerminal(id int64, host ssh.PublicKey) (string, error) {
+func (s *Server) provisionTerminal(id int64, machine string, host ssh.PublicKey) (string, error) {
 	dir := s.sshDir()
-	if !filepath.IsAbs(dir) {
+	if !filepath.IsAbs(dir) || id <= 0 || (machine != "" && !validTerminalID(machine)) {
 		return "", os.ErrPermission
 	}
 	a := &s.sshAccess
@@ -67,7 +69,8 @@ func (s *Server) provisionTerminal(id int64, host ssh.PublicKey) (string, error)
 	if info, e := os.Lstat(dir); e != nil || !info.IsDir() || info.Mode().Perm()&0022 != 0 {
 		return "", os.ErrPermission
 	}
-	name := strconv.FormatInt(id, 10)
+	scope := terminalScope(dir, id, machine, ssh.FingerprintSHA256(host))
+	name := terminalBase(id, scope)
 	path := filepath.Join(dir, name+".key")
 	if _, e := os.Lstat(path); os.IsNotExist(e) {
 		if _, e = os.Lstat(filepath.Join(dir, name+".host")); !os.IsNotExist(e) {
@@ -108,7 +111,7 @@ func (s *Server) provisionTerminal(id int64, host ssh.PublicKey) (string, error)
 			return "", err
 		}
 	} else {
-		_, pinned, e := terminalKey(dir, id)
+		_, pinned, e := terminalKey(dir, id, scope)
 		if e != nil || ssh.FingerprintSHA256(pinned) != ssh.FingerprintSHA256(host) {
 			return "", os.ErrPermission
 		}
@@ -129,9 +132,15 @@ func (s *StreamServer) PairTerminal(ctx context.Context, msg *pb.TerminalFrame) 
 	if e != nil || node.ID <= 0 || !node.Enabled {
 		return nil, denied
 	}
-	key, e := s.Server.provisionTerminal(node.ID, host)
+	machine, ok := terminalMachine(metadata.ValueFromIncomingContext(ctx, "terminal-machine"))
+	if !ok {
+		return nil, denied
+	}
+	key, e := s.Server.provisionTerminal(node.ID, machine, host)
 	if e != nil {
 		return nil, denied
 	}
 	return &pb.TerminalFrame{Data: []byte(key)}, nil
 }
+
+func validTerminalID(id string) bool { _, ok := terminalMachine([]string{id}); return ok }

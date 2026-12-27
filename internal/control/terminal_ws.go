@@ -23,7 +23,12 @@ func (s *Server) nodeTerminal(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "终端不可用")
 		return
 	}
-	req := s.terminals.claim(node.ID, ids[0])
+	machine, ok := terminalMachine(r.Header.Values("Terminal-Machine"))
+	if !ok {
+		fail(w, 403, "终端不可用")
+		return
+	}
+	req := s.terminals.claim(node.ID, ids[0], machine)
 	if req == nil {
 		fail(w, 403, "终端不可用")
 		return
