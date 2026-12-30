@@ -45,6 +45,8 @@ func forwardingOnly(c *pb.ControlMessage) *pb.ControlMessage {
 	n.Ddns = nil
 	n.DdnsTasks = nil
 	n.IpRecovery = nil
+	n.Ipv6Recovery = nil
+	n.Ipv6Slots = nil
 	n.ReportPublicIp = false
 	n.ReportGroupPublicIp = false
 	n.RefreshAddressesUnix = 0
