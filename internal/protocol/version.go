@@ -1,7 +1,10 @@
 package protocol
 
 // CurrentVersion is the configuration capability version advertised by the agent.
-const CurrentVersion int32 = MultiDDNSVersion
+const CurrentVersion int32 = SourceIPVersion
+const SourceIPVersion int32 = 43
+const IPv6SlotsVersion int32 = 43
+const IPv6RecoveryVersion int32 = 43
 const MultiDDNSVersion int32 = 42
 
 const SequencedUsageVersion int32 = 41

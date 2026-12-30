@@ -109,3 +109,14 @@ func FuzzReadClientHello(f *testing.F) {
 		}
 	})
 }
+
+func BenchmarkReadHelloSingleRecord(b *testing.B) {
+	data := helloRecords(helloBody("test.example"), 16384)
+	b.ReportAllocs()
+	for b.Loop() {
+		name, raw, err := ReadClientHello(bytes.NewReader(data))
+		if err != nil || name != "test.example" || !bytes.Equal(data, raw) {
+			b.Fatal(name, err)
+		}
+	}
+}

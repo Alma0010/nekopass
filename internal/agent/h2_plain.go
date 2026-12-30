@@ -32,7 +32,7 @@ func (e *Engine) startH2PlainServer(ctx context.Context, ln net.Listener, cfg *p
 	go func() {
 		defer e.wg.Done()
 		for {
-			conn, err := ln.Accept()
+			conn, err := acceptForward(ctx,ln)
 			if err != nil {
 				return
 			}

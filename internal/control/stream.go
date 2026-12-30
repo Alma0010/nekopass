@@ -389,7 +389,7 @@ func (s *StreamServer) buildControlSnapshot(ctx context.Context, tx pgx.Tx, node
 	e = tx.QueryRow(ctx, `SELECT id,enabled,listen_host,port_min,port_max,max_connections,dial_timeout_seconds,idle_timeout_seconds,probe_interval_seconds,disk_path,network_interfaces,tunnel_exit_enabled,tunnel_listen_host,tunnel_listen_port,tunnel_protocol,
  ($2::integer >= $3::integer AND EXISTS(SELECT 1 FROM node_group_members m JOIN node_groups g ON g.id=m.group_id AND g.enabled
  JOIN node_group_ddns d ON d.group_id=g.id AND d.config->>'enabled'='true'
- WHERE m.node_id=nodes.id)) FROM nodes WHERE id=$1`, nodeID, r.ProtocolVersion, groupDDNSProtocolVersion).Scan(&out.Node.NodeId, &out.Node.Enabled, &out.Node.ListenHost, &out.Node.PortMin, &out.Node.PortMax, &out.Node.MaxConnections, &out.Node.DialTimeoutSeconds, &out.Node.IdleTimeoutSeconds, &out.Node.ProbeIntervalSeconds, &out.Node.DiskPath, &interfaces, &out.Node.TunnelExitEnabled, &out.Node.TunnelListenHost, &out.Node.TunnelListenPort, &out.Node.TunnelProtocol, &out.Node.ReportGroupPublicIp)
+ WHERE m.node_id=nodes.id)),source_ip FROM nodes WHERE id=$1`, nodeID, r.ProtocolVersion, groupDDNSProtocolVersion).Scan(&out.Node.NodeId, &out.Node.Enabled, &out.Node.ListenHost, &out.Node.PortMin, &out.Node.PortMax, &out.Node.MaxConnections, &out.Node.DialTimeoutSeconds, &out.Node.IdleTimeoutSeconds, &out.Node.ProbeIntervalSeconds, &out.Node.DiskPath, &interfaces, &out.Node.TunnelExitEnabled, &out.Node.TunnelListenHost, &out.Node.TunnelListenPort, &out.Node.TunnelProtocol, &out.Node.ReportGroupPublicIp, &out.Node.SourceIp)
 	if e != nil {
 		return nil, e
 	}
@@ -636,7 +636,7 @@ func (s *StreamServer) buildControlSnapshot(ctx context.Context, tx pgx.Tx, node
 		out.EgressRules = nil
 	}
 	// Older agents cannot enforce target ACLs; retain probe/update control, fail forwarding closed.
-	if len(settings.TargetDenyCIDRs) > 0 && r.ProtocolVersion < 14 {
+	if len(settings.TargetDenyCIDRs) > 0 && r.ProtocolVersion < 14 || out.Node.SourceIp != "" && r.ProtocolVersion < pb.SourceIPVersion {
 		out.Node.Enabled = false
 		out.Node.TunnelExitEnabled = false
 		for _, rule := range out.Rules {
@@ -663,6 +663,11 @@ func (s *StreamServer) buildControlSnapshot(ctx context.Context, tx pgx.Tx, node
 		if config := out.Node.IpRecovery; config != nil {
 			out.Node.IpRecovery = &pb.IPRecoveryConfig{Enabled: config.Enabled, Generation: config.Generation, TargetIp: config.TargetIp}
 		}
+		if r.ProtocolVersion >= pb.IPv6SlotsVersion && len(out.Node.Ipv6Slots) > 0 {
+			if e = acceptV6Observations(ctx, tx, nodeID, out.Node.Ipv6Slots, r.Ipv6Reports); e != nil {
+				return nil, e
+			}
+		}
 		if e = acceptRecoveryObservation(ctx, tx, nodeID, r.IpRecoveryStatus); e != nil {
 			return nil, e
 		}
@@ -678,8 +683,8 @@ func (s *StreamServer) buildControlSnapshot(ctx context.Context, tx pgx.Tx, node
 		if e = acceptDDNSObservation(ctx, tx, nodeID, r.DdnsStatus); e != nil {
 			return nil, e
 		}
-		if out.Node.IpRecovery.GetEnabled() {
-			if e = tx.QueryRow(ctx, `SELECT COALESCE((durable->>'last_changed_unix')::bigint,0)
+		if out.Node.IpRecovery.GetEnabled() || len(out.Node.Ipv6Slots) > 0 {
+			if e = tx.QueryRow(ctx, `SELECT greatest(COALESCE((durable->>'last_changed_unix')::bigint,0),COALESCE((v6_status->>'last_changed_unix')::bigint,0))
  FROM node_ip_recovery WHERE node_id=$1`, nodeID).Scan(&out.Node.RefreshAddressesUnix); e != nil {
 				return nil, e
 			}
@@ -755,6 +760,11 @@ WITH reported AS (
 	FROM increased
 	WHERE ledger.node_id=$1 AND ledger.rule_id=increased.rule_id
 	RETURNING ledger.rule_id, ledger.user_id, ledger.traffic-increased.previous_traffic AS delta
+),
+daily AS (
+ INSERT INTO traffic_daily(day,user_id,rule_id,node_id,egress_id,rate,traffic)
+ SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date,user_id,rule_id,$1,-1,-1,sum(delta)
+ FROM updated GROUP BY user_id,rule_id ORDER BY user_id,rule_id `+upsertDaily+`
 )
 INSERT INTO rule_traffic_minute(bucket_at,node_id,rule_id,user_id,traffic_bytes)
 SELECT date_trunc('minute',now(),'UTC'),$1,rule_id,user_id,sum(delta)::bigint

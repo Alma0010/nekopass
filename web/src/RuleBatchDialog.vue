@@ -19,7 +19,7 @@ watch(()=>props.modelValue,open=>{if(open){for(const key of Object.keys(form) as
 function clearField(key:keyof RuleBatchPatch){delete form[key]}
 const hasSharedTLS=computed(()=>props.rules.some(r=>!!r.tls_inbound_id||!!r.tls_inbound_port))
 const hasUDP=computed(()=>props.rules.some(r=>r.protocol==='udp'))
-const ingressNodes=computed(()=>props.nodes.filter(n=>n.ingress_enabled))
+const ingressNodes=computed(()=>props.nodes.filter(n=>n.ingress_enabled&&!n.maintenance))
 function udpIngressAllowed(node:{id:number;deny_udp_ingress_creation?:boolean}){return !node.deny_udp_ingress_creation||props.rules.every(r=>r.protocol!=='udp'||r.node_id===node.id||!!r.ingress_nodes?.some(n=>n.node_id===node.id))}
 const ingressChoice=computed({get:()=>form.ingress_group_id?'g:'+form.ingress_group_id:form.node_id?'n:'+form.node_id:undefined,set:(value:string|undefined)=>{delete form.node_id;delete form.ingress_group_id;if(value){const [kind,id]=value.split(':');if(kind==='g')form.ingress_group_id=Number(id);else form.node_id=Number(id)}}})
 

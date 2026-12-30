@@ -48,7 +48,13 @@ func (s *Server) RunRuleTrafficMaintenance(ctx context.Context) {
 			slog.Warn("legacy traffic receipts", "error", err)
 		}
 		delay := time.Minute
-		if deleted == ruleTrafficPruneLimit || cleaned == ruleTrafficPruneLimit {
+		batch, cancel = context.WithTimeout(ctx, 5*time.Second)
+		daily, err := s.pruneDaily(batch)
+		cancel()
+		if err != nil {
+			slog.Warn("daily traffic retention", "error", err)
+		}
+		if deleted == ruleTrafficPruneLimit || daily == ruleTrafficPruneLimit || cleaned == ruleTrafficPruneLimit {
 			delay = time.Second
 		}
 		timer.Reset(delay)

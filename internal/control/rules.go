@@ -200,9 +200,10 @@ func putRule(ctx context.Context, tx pgx.Tx, actor store.User, id int64, in Rule
 			return 0, errors.New("目标 IP 位于管理员禁止的网段")
 		}
 	}
+	var admission int64
 	if id != 0 {
 		var owner int64
-		if e := tx.QueryRow(ctx, "SELECT user_id FROM rules WHERE id=$1 AND ($2 OR user_id=$3) FOR UPDATE", id, actor.IsAdmin, actor.ID).Scan(&owner); e != nil {
+		if e := tx.QueryRow(ctx, "SELECT user_id,CASE WHEN COALESCE(node_id,0)=$4 AND COALESCE(ingress_group_id,0)=$5 AND COALESCE(egress_node_id,0)=$6 AND COALESCE(egress_group_id,0)=$7 AND protocol=$8 THEN admission_revision ELSE -1 END FROM rules WHERE id=$1 AND ($2 OR user_id=$3) FOR UPDATE", id, actor.IsAdmin, actor.ID, in.NodeID, in.IngressGroupID, in.EgressNodeID, in.EgressGroupID, in.Protocol).Scan(&owner, &admission); e != nil {
 			return 0, errors.New("规则不存在或无权操作")
 		}
 		if owner != in.UserID {
@@ -221,12 +222,17 @@ func putRule(ctx context.Context, tx pgx.Tx, actor store.User, id int64, in Rule
 		return 0, errors.New("用户已停用或到期")
 	}
 	var allowed bool
+	if id == 0 || admission < 0 {
+		if err := tx.QueryRow(ctx, "SELECT value+1 FROM revision WHERE id=1").Scan(&admission); err != nil {
+			return 0, err
+		}
+	}
 	ingressIDs, err := ruleIngressIDs(ctx, tx, in)
 	if err != nil {
 		return 0, err
 	}
 	for _, node := range ingressIDs {
-		if err := validateRuleIngress(ctx, tx, in, id, node); err != nil {
+		if err := validateRuleIngress(ctx, tx, in, id, node, admission); err != nil {
 			return 0, err
 		}
 	}
@@ -271,7 +277,7 @@ func putRule(ctx context.Context, tx pgx.Tx, actor store.User, id int64, in Rule
 			return 0, e
 		}
 	}
-	_, e := tx.Exec(ctx, `UPDATE rules SET node_id=NULLIF($2,0),name=$3,group_id=NULLIF($4,0),listen_port=$5,target_host=$6,target_port=$7,enabled=$8,targets=$9,balance=$10,speed_mbps=$11,ip_limit=$12,connection_limit=$13,proxy_accept=$14,proxy_send=$15,proxy_trusted_cidrs=$16,egress_node_id=NULLIF($17,0),protocol=$18,tls_inbound_id=NULLIF($19,0),sni_names=$20,tls_alpn=$21,origin_tls=$22,ingress_group_id=NULLIF($23,0),egress_group_id=NULLIF($24,0),tls_inbound_port=NULLIF($25,0),config_revision=(SELECT value+1 FROM revision WHERE id=1) WHERE id=$1`, id, in.NodeID, in.Name, in.GroupID, in.ListenPort, in.TargetHost, in.TargetPort, in.Enabled, targets, in.Balance, in.SpeedMbps, in.IPLimit, in.ConnectionLimit, in.ProxyAccept, in.ProxySend, trusted, in.EgressNodeID, in.Protocol, in.TLSInboundID, sni, alpn, origin, in.IngressGroupID, in.EgressGroupID, in.TLSInboundPort)
+	_, e := tx.Exec(ctx, `UPDATE rules SET node_id=NULLIF($2,0),name=$3,group_id=NULLIF($4,0),listen_port=$5,target_host=$6,target_port=$7,enabled=$8,targets=$9,balance=$10,speed_mbps=$11,ip_limit=$12,connection_limit=$13,proxy_accept=$14,proxy_send=$15,proxy_trusted_cidrs=$16,egress_node_id=NULLIF($17,0),protocol=$18,tls_inbound_id=NULLIF($19,0),sni_names=$20,tls_alpn=$21,origin_tls=$22,ingress_group_id=NULLIF($23,0),egress_group_id=NULLIF($24,0),tls_inbound_port=NULLIF($25,0),admission_revision=$26,config_revision=(SELECT value+1 FROM revision WHERE id=1) WHERE id=$1`, id, in.NodeID, in.Name, in.GroupID, in.ListenPort, in.TargetHost, in.TargetPort, in.Enabled, targets, in.Balance, in.SpeedMbps, in.IPLimit, in.ConnectionLimit, in.ProxyAccept, in.ProxySend, trusted, in.EgressNodeID, in.Protocol, in.TLSInboundID, sni, alpn, origin, in.IngressGroupID, in.EgressGroupID, in.TLSInboundPort, admission)
 	return id, e
 }
 func finishRules(ctx context.Context, tx pgx.Tx) error {

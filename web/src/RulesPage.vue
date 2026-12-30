@@ -7,6 +7,7 @@ import Icon from './Icon.vue'
 import TableSettings from './TableSettings.vue'
 import { useTableLayout, type DataColumn, type SortableTable } from './table-layout'
 import RuleBatchDialog from './RuleBatchDialog.vue'
+import TrafficDetails from './TrafficDetails.vue'
 import RuleDiagnostic from './RuleDiagnostic.vue'
 import EgressSelect from './EgressSelect.vue'
 import {egressValue,splitEgress,commonEgressChoices} from './egress-options'
@@ -56,14 +57,15 @@ const exportDialog = ref(false), exportFormat = ref('nyanpass'), exportRows = re
 const egressGroups=ref<RuleEgressGroup[]>([])
 async function loadEgressGroups(){egressGroups.value=await api<RuleEgressGroup[]>('rule-egress-groups')||[]}
 const selectedEgress=computed({get:()=>egressValue(form.egress_node_id,form.egress_group_id),set:(value:string)=>Object.assign(form,splitEgress(value))})
-const exitChoices=computed(()=>commonEgressChoices(authorizedNodes.value,egressGroups.value,ingressMembers.value,form.protocol||'tcp'))
+const trafficOpen=ref(false)
+const exitChoices=computed(()=>commonEgressChoices(authorizedNodes.value,egressGroups.value,ingressMembers.value,form.protocol||'tcp',props.rules.find(r=>r.id===editID.value)))
 const importMode=ref<'group'|'node'>('group'),importIngressGroupID=ref(0)
 const importNodeID = ref(0), importEgressID = ref(0), importEgressGroupID=ref(0), importGroupID = ref(0), importRandomPorts = ref(false)
 const importPreview = computed(() => {
   try { return { data: parseRuleImport(importText.value), error: '' } } catch (error) { return { data: null, error: (error as Error).message } }
 })
 const importAuthorizedNodes = computed(() => props.nodes.filter(n => policy.value?.node_ids.includes(n.id)))
-const importIngressNodes = computed(() => importAuthorizedNodes.value.filter(n => n.ingress_enabled))
+const importIngressNodes = computed(() => importAuthorizedNodes.value.filter(n => n.ingress_enabled&&!n.maintenance))
 const importIngress = computed(() => importIngressNodes.value.find(n => n.id === importNodeID.value))
 const importMembers=computed(()=>importIngressGroupID.value?nodeGroups.value.find(g=>g.id===importIngressGroupID.value)?.members||[]:importIngressNodes.value.filter(n=>n.id===importNodeID.value))
 const importExitChoices=computed(()=>commonEgressChoices(importAuthorizedNodes.value,egressGroups.value,importMembers.value,'tcp'))
@@ -91,7 +93,7 @@ const proxyAcceptEnabled = proxyToggle('proxy_accept')
 const proxySendEnabled = proxyToggle('proxy_send')
 const groupForm = reactive({ name: '', user_id: owner.value || props.me.id })
 const authorizedNodes = computed(() => props.nodes.filter(n => props.users.find(u => u.id === form.user_id)?.node_ids.includes(n.id)))
-const eligibleNodes = computed(() => authorizedNodes.value.filter(n => n.ingress_enabled))
+const eligibleNodes = computed(() => authorizedNodes.value.filter(n => n.ingress_enabled&&(!n.maintenance||props.rules.some(r=>r.id===editID.value&&r.node_id===n.id))))
 function selectIngress(id:number){form.ingress_group_id=0;form.node_id=id;if(inboundMode.value==='tls')form.tls_inbound_id=availableInbounds.value[0]?.id||0;selectedEgress.value=exitChoices.value[0]?.value||'node:0'}
 const ownRules = computed(() => props.rules.filter(r => r.user_id === actorID.value))
 const ownGroups = computed(() => groups.value.filter(g => g.user_id === actorID.value))
@@ -217,6 +219,7 @@ useShortcuts(()=>[
         <TableSettings :columns="columns" :settings="settings" @save="saveSettings" />
 
         <el-button :loading="busy" @click="action(refresh)"><Icon name="refresh" />刷新</el-button>
+        <el-button @click="trafficOpen=true"><Icon name="stats" />流量明细</el-button>
         <el-button @click="showStats()"><Icon name="stats" />统计数据</el-button>
       </div>
     </div>
@@ -380,6 +383,7 @@ useShortcuts(()=>[
   </el-dialog>
   <RuleBatchDialog v-model="batchEditDialog" :rules="batchEditRows" :nodes="importAuthorizedNodes" :node-groups="nodeGroups" :egress-groups="egressGroups" :busy="busy" :limits-label="`规则资源限制跟随个人设置：限速 ${policy?.rule_speed_mbps ? policy.rule_speed_mbps+' Mbps' : '不限'}，IP 上限 ${policy?.rule_ip_limit||'不限'}，连接数上限 ${policy?.rule_connection_limit||'不限'}。`" @save="saveBatchEdit" @toggle="toggleBatchEdit"/>
   <el-dialog v-model="batchDialog" title="移动选中规则到分组" width="440px"><p class="subtle">选中的规则和分组必须属于同一用户。</p><el-select v-model="batchValue"><el-option label="未分组" :value="0" /><el-option v-for="item in ownGroups" :key="item.id" :label="item.name" :value="item.id" /></el-select><template #footer><el-button @click="batchDialog = false">取消</el-button><el-button type="primary" :loading="busy" @click="saveBatchGroup">确定</el-button></template></el-dialog>
+  <TrafficDetails v-model="trafficOpen" :rules="props.rules" :user-id="managedUser?.id"/>
   <el-dialog :model-value="!!details" title="规则详情" width="560px" @close="details = null"><template v-if="details"><el-descriptions :column="1" border><el-descriptions-item label="名称">{{ details.name }}</el-descriptions-item><el-descriptions-item label="入口">{{ nodeAddress(details) }}</el-descriptions-item><el-descriptions-item v-if="details.tls_inbound_id||details.tls_inbound_port" label="SNI">{{details.sni_names?.join(', ')}}</el-descriptions-item><el-descriptions-item label="出口">{{ details.egress_group_id?'节点组 · '+details.egress_group_name:details.egress_node_id ? details.egress_node_name+' · '+protocolText(details.egress_tunnel_protocol) : '#0 直转' }}</el-descriptions-item><el-descriptions-item label="目标">{{ details.targets.join(', ') }}</el-descriptions-item><el-descriptions-item label="状态">{{ statusText[details.status] }}</el-descriptions-item><el-descriptions-item v-if="details.ingress_group_id" label="组内入口"><div v-for="entry in details.ingress_nodes" :key="entry.node_id">{{entry.name}} · {{statusText[entry.status]||entry.status}}<span v-if="entry.sync_error"> · {{entry.sync_error}}</span></div></el-descriptions-item><el-descriptions-item label="同步反馈">{{ details.sync_error || '无错误' }}</el-descriptions-item><el-descriptions-item label="规则限速">{{ details.speed_mbps || '不限' }} {{ details.speed_mbps ? 'Mbps' : '' }}</el-descriptions-item><el-descriptions-item label="IP / 连接数限制">{{ details.ip_limit || '不限' }} / {{ details.connection_limit || '不限' }}</el-descriptions-item><el-descriptions-item label="已用流量">{{ bytes(details.traffic_bytes) }}</el-descriptions-item></el-descriptions><el-button class="detail-stats" @click="showStats(details!)"><Icon name="stats" />查看统计数据</el-button></template></el-dialog>
   <el-dialog :model-value="!!diagnosticRuleId" title="规则诊断" width="560px" @close="diagnosticRuleId = 0">
     <RuleDiagnostic v-if="diagnosticRuleId" :key="diagnosticRuleId" :rule-id="diagnosticRuleId" :managed-user-id="managedUser?.id" />

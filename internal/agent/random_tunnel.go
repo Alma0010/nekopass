@@ -56,7 +56,7 @@ func (e *Engine) newRandomListener(ctx context.Context, ln net.Listener, node *p
 		defer stop()
 		slots := make(chan struct{}, 128)
 		for {
-			conn, err := ln.Accept()
+			conn, err := acceptForward(ctx,ln)
 			if err != nil {
 				return
 			}

@@ -84,6 +84,13 @@ func (e *Engine) configureTLSInbounds(c *pb.ControlMessage, restart bool) []stri
 			delete(e.tlsInbounds, id)
 		}
 	}
+	// Classify once per snapshot instead of scanning all rules for each port.
+	byInbound := make(map[int64][]*pb.Rule, len(wanted))
+	for _, rule := range c.Rules {
+		if wanted[rule.TlsInboundId] != nil {
+			byInbound[rule.TlsInboundId] = append(byInbound[rule.TlsInboundId], rule)
+		}
+	}
 	for id, cfg := range wanted {
 		l := e.tlsInbounds[id]
 		var old *inboundSnapshot
@@ -91,13 +98,11 @@ func (e *Engine) configureTLSInbounds(c *pb.ControlMessage, restart bool) []stri
 			old = l.snapshot.Load()
 		}
 		snapshot := &inboundSnapshot{config: cfg, names: map[string]*inboundRoute{}, routes: map[int64]*inboundRoute{}, claimed: map[string]bool{}}
-		for _, rule := range c.Rules {
-			if rule.TlsInboundId == id {
-				for _, name := range rule.SniNames {
-					snapshot.claimed[name] = true
-				}
+		for _, rule := range byInbound[id] {
+			for _, name := range rule.SniNames {
+				snapshot.claimed[name] = true
 			}
-			if rule.TlsInboundId != id || !rule.Enabled || rule.Protocol != "tcp" || e.users[rule.UserId] == nil || !e.users[rule.UserId].valid() {
+			if !rule.Enabled || rule.Protocol != "tcp" || e.users[rule.UserId] == nil || !e.users[rule.UserId].valid() {
 				continue
 			}
 			names, err := tlsinbound.Names(rule.SniNames)
@@ -170,7 +175,7 @@ func (e *Engine) configureTLSInbounds(c *pb.ControlMessage, restart bool) []stri
 func (e *Engine) acceptTLSInbound(l *tlsInboundListener) {
 	defer e.wg.Done()
 	for {
-		conn, err := l.ln.Accept()
+		conn, err := acceptForward(l.ctx, l.ln)
 		if err != nil {
 			return
 		}

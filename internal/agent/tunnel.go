@@ -300,7 +300,7 @@ func sameH2Listener(a, b *pb.TLSServerConfig) bool {
 func (e *Engine) acceptTunnel(ctx context.Context, ln net.Listener) {
 	defer e.wg.Done()
 	for {
-		conn, err := ln.Accept()
+		conn, err := acceptForward(ctx,ln)
 		if err != nil {
 			return
 		}

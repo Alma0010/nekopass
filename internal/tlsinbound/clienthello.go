@@ -26,13 +26,21 @@ func ReadClientHello(r io.Reader) (name string, prefix []byte, err error) {
 		if header[0] != 22 || header[1] != 3 || header[2] > 3 || n == 0 || n > 16384 || len(prefix)+5+n > maxClientHello {
 			return "", nil, errClientHello
 		}
+		if records == 0 {
+			prefix = make([]byte, 0, 5+n)
+		}
 		prefix = append(prefix, header[:]...)
 		start := len(prefix)
 		prefix = append(prefix, make([]byte, n)...)
 		if _, err = io.ReadFull(r, prefix[start:]); err != nil {
 			return "", nil, err
 		}
-		handshake = append(handshake, prefix[start:]...)
+		// Keep a single replay buffer on the common one-record path.
+		if records == 0 {
+			handshake = prefix[start:len(prefix):len(prefix)]
+		} else {
+			handshake = append(handshake, prefix[start:]...)
+		}
 		if len(handshake) < 4 {
 			continue
 		}

@@ -655,32 +655,35 @@ func (x *RuleUsage) GetTraffic() int64 {
 }
 
 type AgentMessage struct {
-	state                       protoimpl.MessageState `protogen:"open.v1"`
-	TrafficGeneration           int64                  `protobuf:"varint,21,opt,name=traffic_generation,json=trafficGeneration,proto3" json:"traffic_generation,omitempty"`
-	UpdateDigestSupported       bool                   `protobuf:"varint,22,opt,name=update_digest_supported,json=updateDigestSupported,proto3" json:"update_digest_supported,omitempty"`
-	MeteringInstance            string                 `protobuf:"bytes,25,opt,name=metering_instance,json=meteringInstance,proto3" json:"metering_instance,omitempty"`
-	Usage                       []*Usage               `protobuf:"bytes,1,rep,name=usage,proto3" json:"usage,omitempty"`
-	RuleUsage                   []*RuleUsage           `protobuf:"bytes,2,rep,name=rule_usage,json=ruleUsage,proto3" json:"rule_usage,omitempty"`
-	RequestUsers                []int64                `protobuf:"varint,3,rep,packed,name=request_users,json=requestUsers,proto3" json:"request_users,omitempty"`
-	AppliedRevision             int64                  `protobuf:"varint,4,opt,name=applied_revision,json=appliedRevision,proto3" json:"applied_revision,omitempty"`
-	Error                       string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
-	ActiveConnections           int64                  `protobuf:"varint,6,opt,name=active_connections,json=activeConnections,proto3" json:"active_connections,omitempty"`
-	InstanceId                  string                 `protobuf:"bytes,7,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
-	Probe                       *Probe                 `protobuf:"bytes,8,opt,name=probe,proto3" json:"probe,omitempty"`
-	ProtocolVersion             int32                  `protobuf:"varint,9,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
-	AcmeAck                     int64                  `protobuf:"varint,10,opt,name=acme_ack,json=acmeAck,proto3" json:"acme_ack,omitempty"`
-	DdnsStatus                  *DDNSStatus            `protobuf:"bytes,11,opt,name=ddns_status,json=ddnsStatus,proto3" json:"ddns_status,omitempty"`
-	AgentVersion                string                 `protobuf:"bytes,12,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
-	UpdateStatus                *UpdateStatus          `protobuf:"bytes,13,opt,name=update_status,json=updateStatus,proto3" json:"update_status,omitempty"`
-	UpdateSupported             bool                   `protobuf:"varint,14,opt,name=update_supported,json=updateSupported,proto3" json:"update_supported,omitempty"`
-	RestoreState                bool                   `protobuf:"varint,15,opt,name=restore_state,json=restoreState,proto3" json:"restore_state,omitempty"`
-	PublicIp                    *PublicIPStatus        `protobuf:"bytes,16,opt,name=public_ip,json=publicIp,proto3" json:"public_ip,omitempty"`
-	IpRecoveryStatus            *IPRecoveryStatus      `protobuf:"bytes,17,opt,name=ip_recovery_status,json=ipRecoveryStatus,proto3" json:"ip_recovery_status,omitempty"`
-	UpdateDownloadBaseSupported bool                   `protobuf:"varint,18,opt,name=update_download_base_supported,json=updateDownloadBaseSupported,proto3" json:"update_download_base_supported,omitempty"`
-	UninstallSupported          bool                   `protobuf:"varint,19,opt,name=uninstall_supported,json=uninstallSupported,proto3" json:"uninstall_supported,omitempty"`
-	RuleDiagnostic              *RuleDiagnosticResult  `protobuf:"bytes,20,opt,name=rule_diagnostic,json=ruleDiagnostic,proto3" json:"rule_diagnostic,omitempty"`
-	DdnsReports                 []*DDNSStatus          `protobuf:"bytes,23,rep,name=ddns_reports,json=ddnsReports,proto3" json:"ddns_reports,omitempty"`
-	DdnsPreview                 *DDNSPreviewResult     `protobuf:"bytes,24,opt,name=ddns_preview,json=ddnsPreview,proto3" json:"ddns_preview,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Deprecated: Marked as deprecated in api/control.proto.
+	Ipv6RecoveryStatus          *IPRecoveryStatus     `protobuf:"bytes,26,opt,name=ipv6_recovery_status,json=ipv6RecoveryStatus,proto3" json:"ipv6_recovery_status,omitempty"`
+	Ipv6Reports                 []*IPRecoveryStatus   `protobuf:"bytes,27,rep,name=ipv6_reports,json=ipv6Reports,proto3" json:"ipv6_reports,omitempty"`
+	TrafficGeneration           int64                 `protobuf:"varint,21,opt,name=traffic_generation,json=trafficGeneration,proto3" json:"traffic_generation,omitempty"`
+	UpdateDigestSupported       bool                  `protobuf:"varint,22,opt,name=update_digest_supported,json=updateDigestSupported,proto3" json:"update_digest_supported,omitempty"`
+	MeteringInstance            string                `protobuf:"bytes,25,opt,name=metering_instance,json=meteringInstance,proto3" json:"metering_instance,omitempty"`
+	Usage                       []*Usage              `protobuf:"bytes,1,rep,name=usage,proto3" json:"usage,omitempty"`
+	RuleUsage                   []*RuleUsage          `protobuf:"bytes,2,rep,name=rule_usage,json=ruleUsage,proto3" json:"rule_usage,omitempty"`
+	RequestUsers                []int64               `protobuf:"varint,3,rep,packed,name=request_users,json=requestUsers,proto3" json:"request_users,omitempty"`
+	AppliedRevision             int64                 `protobuf:"varint,4,opt,name=applied_revision,json=appliedRevision,proto3" json:"applied_revision,omitempty"`
+	Error                       string                `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	ActiveConnections           int64                 `protobuf:"varint,6,opt,name=active_connections,json=activeConnections,proto3" json:"active_connections,omitempty"`
+	InstanceId                  string                `protobuf:"bytes,7,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	Probe                       *Probe                `protobuf:"bytes,8,opt,name=probe,proto3" json:"probe,omitempty"`
+	ProtocolVersion             int32                 `protobuf:"varint,9,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
+	AcmeAck                     int64                 `protobuf:"varint,10,opt,name=acme_ack,json=acmeAck,proto3" json:"acme_ack,omitempty"`
+	DdnsStatus                  *DDNSStatus           `protobuf:"bytes,11,opt,name=ddns_status,json=ddnsStatus,proto3" json:"ddns_status,omitempty"`
+	AgentVersion                string                `protobuf:"bytes,12,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
+	UpdateStatus                *UpdateStatus         `protobuf:"bytes,13,opt,name=update_status,json=updateStatus,proto3" json:"update_status,omitempty"`
+	UpdateSupported             bool                  `protobuf:"varint,14,opt,name=update_supported,json=updateSupported,proto3" json:"update_supported,omitempty"`
+	RestoreState                bool                  `protobuf:"varint,15,opt,name=restore_state,json=restoreState,proto3" json:"restore_state,omitempty"`
+	PublicIp                    *PublicIPStatus       `protobuf:"bytes,16,opt,name=public_ip,json=publicIp,proto3" json:"public_ip,omitempty"`
+	IpRecoveryStatus            *IPRecoveryStatus     `protobuf:"bytes,17,opt,name=ip_recovery_status,json=ipRecoveryStatus,proto3" json:"ip_recovery_status,omitempty"`
+	UpdateDownloadBaseSupported bool                  `protobuf:"varint,18,opt,name=update_download_base_supported,json=updateDownloadBaseSupported,proto3" json:"update_download_base_supported,omitempty"`
+	UninstallSupported          bool                  `protobuf:"varint,19,opt,name=uninstall_supported,json=uninstallSupported,proto3" json:"uninstall_supported,omitempty"`
+	RuleDiagnostic              *RuleDiagnosticResult `protobuf:"bytes,20,opt,name=rule_diagnostic,json=ruleDiagnostic,proto3" json:"rule_diagnostic,omitempty"`
+	DdnsReports                 []*DDNSStatus         `protobuf:"bytes,23,rep,name=ddns_reports,json=ddnsReports,proto3" json:"ddns_reports,omitempty"`
+	DdnsPreview                 *DDNSPreviewResult    `protobuf:"bytes,24,opt,name=ddns_preview,json=ddnsPreview,proto3" json:"ddns_preview,omitempty"`
 	unknownFields               protoimpl.UnknownFields
 	sizeCache                   protoimpl.SizeCache
 }
@@ -713,6 +716,21 @@ func (x *AgentMessage) ProtoReflect() protoreflect.Message {
 // Deprecated: Use AgentMessage.ProtoReflect.Descriptor instead.
 func (*AgentMessage) Descriptor() ([]byte, []int) {
 	return file_api_control_proto_rawDescGZIP(), []int{10}
+}
+
+// Deprecated: Marked as deprecated in api/control.proto.
+func (x *AgentMessage) GetIpv6RecoveryStatus() *IPRecoveryStatus {
+	if x != nil {
+		return x.Ipv6RecoveryStatus
+	}
+	return nil
+}
+
+func (x *AgentMessage) GetIpv6Reports() []*IPRecoveryStatus {
+	if x != nil {
+		return x.Ipv6Reports
+	}
+	return nil
 }
 
 func (x *AgentMessage) GetTrafficGeneration() int64 {
@@ -2874,43 +2892,47 @@ func (x *UpdateStatus) GetError() string {
 }
 
 type NodeConfig struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	Enabled                bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	ListenHost             string                 `protobuf:"bytes,2,opt,name=listen_host,json=listenHost,proto3" json:"listen_host,omitempty"`
-	PortMin                int32                  `protobuf:"varint,3,opt,name=port_min,json=portMin,proto3" json:"port_min,omitempty"`
-	PortMax                int32                  `protobuf:"varint,4,opt,name=port_max,json=portMax,proto3" json:"port_max,omitempty"`
-	MaxConnections         int64                  `protobuf:"varint,5,opt,name=max_connections,json=maxConnections,proto3" json:"max_connections,omitempty"`
-	DialTimeoutSeconds     int32                  `protobuf:"varint,6,opt,name=dial_timeout_seconds,json=dialTimeoutSeconds,proto3" json:"dial_timeout_seconds,omitempty"`
-	IdleTimeoutSeconds     int32                  `protobuf:"varint,7,opt,name=idle_timeout_seconds,json=idleTimeoutSeconds,proto3" json:"idle_timeout_seconds,omitempty"`
-	ProbeIntervalSeconds   int32                  `protobuf:"varint,8,opt,name=probe_interval_seconds,json=probeIntervalSeconds,proto3" json:"probe_interval_seconds,omitempty"`
-	DiskPath               string                 `protobuf:"bytes,9,opt,name=disk_path,json=diskPath,proto3" json:"disk_path,omitempty"`
-	NetworkInterfaces      []string               `protobuf:"bytes,10,rep,name=network_interfaces,json=networkInterfaces,proto3" json:"network_interfaces,omitempty"`
-	TunnelExitEnabled      bool                   `protobuf:"varint,11,opt,name=tunnel_exit_enabled,json=tunnelExitEnabled,proto3" json:"tunnel_exit_enabled,omitempty"`
-	TunnelListenHost       string                 `protobuf:"bytes,12,opt,name=tunnel_listen_host,json=tunnelListenHost,proto3" json:"tunnel_listen_host,omitempty"`
-	TunnelListenPort       int32                  `protobuf:"varint,13,opt,name=tunnel_listen_port,json=tunnelListenPort,proto3" json:"tunnel_listen_port,omitempty"`
-	NodeId                 int64                  `protobuf:"varint,14,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	TunnelProtocol         string                 `protobuf:"bytes,15,opt,name=tunnel_protocol,json=tunnelProtocol,proto3" json:"tunnel_protocol,omitempty"`
-	Tls                    *TLSServerConfig       `protobuf:"bytes,16,opt,name=tls,proto3" json:"tls,omitempty"`
-	Ddns                   *DDNSConfig            `protobuf:"bytes,17,opt,name=ddns,proto3" json:"ddns,omitempty"`
-	DdnsTasks              []*DDNSConfig          `protobuf:"bytes,100,rep,name=ddns_tasks,json=ddnsTasks,proto3" json:"ddns_tasks,omitempty"`
-	ProxyTrustedCidrs      []string               `protobuf:"bytes,18,rep,name=proxy_trusted_cidrs,json=proxyTrustedCidrs,proto3" json:"proxy_trusted_cidrs,omitempty"`
-	TargetDenyCidrs        []string               `protobuf:"bytes,19,rep,name=target_deny_cidrs,json=targetDenyCidrs,proto3" json:"target_deny_cidrs,omitempty"`
-	SecurityConfigured     bool                   `protobuf:"varint,20,opt,name=security_configured,json=securityConfigured,proto3" json:"security_configured,omitempty"`
-	UdpIdleTimeoutSeconds  int32                  `protobuf:"varint,21,opt,name=udp_idle_timeout_seconds,json=udpIdleTimeoutSeconds,proto3" json:"udp_idle_timeout_seconds,omitempty"`
-	ReportPublicIp         bool                   `protobuf:"varint,22,opt,name=report_public_ip,json=reportPublicIp,proto3" json:"report_public_ip,omitempty"`
-	IpRecovery             *IPRecoveryConfig      `protobuf:"bytes,23,opt,name=ip_recovery,json=ipRecovery,proto3" json:"ip_recovery,omitempty"`
-	TlsInbounds            []*SharedTLSInbound    `protobuf:"bytes,24,rep,name=tls_inbounds,json=tlsInbounds,proto3" json:"tls_inbounds,omitempty"`
-	TlsInboundOnly         bool                   `protobuf:"varint,25,opt,name=tls_inbound_only,json=tlsInboundOnly,proto3" json:"tls_inbound_only,omitempty"`
-	AcmeHttp               []*ACMEHTTPEndpoint    `protobuf:"bytes,26,rep,name=acme_http,json=acmeHttp,proto3" json:"acme_http,omitempty"`
-	Random                 *RandomConfig          `protobuf:"bytes,27,opt,name=random,proto3" json:"random,omitempty"`
-	BandwidthUpBps         uint64                 `protobuf:"varint,28,opt,name=bandwidth_up_bps,json=bandwidthUpBps,proto3" json:"bandwidth_up_bps,omitempty"`
-	BandwidthDownBps       uint64                 `protobuf:"varint,29,opt,name=bandwidth_down_bps,json=bandwidthDownBps,proto3" json:"bandwidth_down_bps,omitempty"`
-	BrutalEnabled          bool                   `protobuf:"varint,30,opt,name=brutal_enabled,json=brutalEnabled,proto3" json:"brutal_enabled,omitempty"`
-	ClientTcpBrutalEnabled bool                   `protobuf:"varint,31,opt,name=client_tcp_brutal_enabled,json=clientTcpBrutalEnabled,proto3" json:"client_tcp_brutal_enabled,omitempty"`
-	Mux                    *MuxConfig             `protobuf:"bytes,32,opt,name=mux,proto3" json:"mux,omitempty"`
-	RefreshAddressesUnix   int64                  `protobuf:"varint,35,opt,name=refresh_addresses_unix,json=refreshAddressesUnix,proto3" json:"refresh_addresses_unix,omitempty"`
-	ProxyNyanpassCompat    bool                   `protobuf:"varint,33,opt,name=proxy_nyanpass_compat,json=proxyNyanpassCompat,proto3" json:"proxy_nyanpass_compat,omitempty"`
-	ReportGroupPublicIp    bool                   `protobuf:"varint,34,opt,name=report_group_public_ip,json=reportGroupPublicIp,proto3" json:"report_group_public_ip,omitempty"`
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	SourceIp              string                 `protobuf:"bytes,36,opt,name=source_ip,json=sourceIp,proto3" json:"source_ip,omitempty"`
+	Enabled               bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	ListenHost            string                 `protobuf:"bytes,2,opt,name=listen_host,json=listenHost,proto3" json:"listen_host,omitempty"`
+	PortMin               int32                  `protobuf:"varint,3,opt,name=port_min,json=portMin,proto3" json:"port_min,omitempty"`
+	PortMax               int32                  `protobuf:"varint,4,opt,name=port_max,json=portMax,proto3" json:"port_max,omitempty"`
+	MaxConnections        int64                  `protobuf:"varint,5,opt,name=max_connections,json=maxConnections,proto3" json:"max_connections,omitempty"`
+	DialTimeoutSeconds    int32                  `protobuf:"varint,6,opt,name=dial_timeout_seconds,json=dialTimeoutSeconds,proto3" json:"dial_timeout_seconds,omitempty"`
+	IdleTimeoutSeconds    int32                  `protobuf:"varint,7,opt,name=idle_timeout_seconds,json=idleTimeoutSeconds,proto3" json:"idle_timeout_seconds,omitempty"`
+	ProbeIntervalSeconds  int32                  `protobuf:"varint,8,opt,name=probe_interval_seconds,json=probeIntervalSeconds,proto3" json:"probe_interval_seconds,omitempty"`
+	DiskPath              string                 `protobuf:"bytes,9,opt,name=disk_path,json=diskPath,proto3" json:"disk_path,omitempty"`
+	NetworkInterfaces     []string               `protobuf:"bytes,10,rep,name=network_interfaces,json=networkInterfaces,proto3" json:"network_interfaces,omitempty"`
+	TunnelExitEnabled     bool                   `protobuf:"varint,11,opt,name=tunnel_exit_enabled,json=tunnelExitEnabled,proto3" json:"tunnel_exit_enabled,omitempty"`
+	TunnelListenHost      string                 `protobuf:"bytes,12,opt,name=tunnel_listen_host,json=tunnelListenHost,proto3" json:"tunnel_listen_host,omitempty"`
+	TunnelListenPort      int32                  `protobuf:"varint,13,opt,name=tunnel_listen_port,json=tunnelListenPort,proto3" json:"tunnel_listen_port,omitempty"`
+	NodeId                int64                  `protobuf:"varint,14,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	TunnelProtocol        string                 `protobuf:"bytes,15,opt,name=tunnel_protocol,json=tunnelProtocol,proto3" json:"tunnel_protocol,omitempty"`
+	Tls                   *TLSServerConfig       `protobuf:"bytes,16,opt,name=tls,proto3" json:"tls,omitempty"`
+	Ddns                  *DDNSConfig            `protobuf:"bytes,17,opt,name=ddns,proto3" json:"ddns,omitempty"`
+	DdnsTasks             []*DDNSConfig          `protobuf:"bytes,100,rep,name=ddns_tasks,json=ddnsTasks,proto3" json:"ddns_tasks,omitempty"`
+	ProxyTrustedCidrs     []string               `protobuf:"bytes,18,rep,name=proxy_trusted_cidrs,json=proxyTrustedCidrs,proto3" json:"proxy_trusted_cidrs,omitempty"`
+	TargetDenyCidrs       []string               `protobuf:"bytes,19,rep,name=target_deny_cidrs,json=targetDenyCidrs,proto3" json:"target_deny_cidrs,omitempty"`
+	SecurityConfigured    bool                   `protobuf:"varint,20,opt,name=security_configured,json=securityConfigured,proto3" json:"security_configured,omitempty"`
+	UdpIdleTimeoutSeconds int32                  `protobuf:"varint,21,opt,name=udp_idle_timeout_seconds,json=udpIdleTimeoutSeconds,proto3" json:"udp_idle_timeout_seconds,omitempty"`
+	ReportPublicIp        bool                   `protobuf:"varint,22,opt,name=report_public_ip,json=reportPublicIp,proto3" json:"report_public_ip,omitempty"`
+	IpRecovery            *IPRecoveryConfig      `protobuf:"bytes,23,opt,name=ip_recovery,json=ipRecovery,proto3" json:"ip_recovery,omitempty"`
+	// Deprecated: Marked as deprecated in api/control.proto.
+	Ipv6Recovery           *IPRecoveryConfig   `protobuf:"bytes,101,opt,name=ipv6_recovery,json=ipv6Recovery,proto3" json:"ipv6_recovery,omitempty"`
+	Ipv6Slots              []*IPRecoveryConfig `protobuf:"bytes,102,rep,name=ipv6_slots,json=ipv6Slots,proto3" json:"ipv6_slots,omitempty"`
+	TlsInbounds            []*SharedTLSInbound `protobuf:"bytes,24,rep,name=tls_inbounds,json=tlsInbounds,proto3" json:"tls_inbounds,omitempty"`
+	TlsInboundOnly         bool                `protobuf:"varint,25,opt,name=tls_inbound_only,json=tlsInboundOnly,proto3" json:"tls_inbound_only,omitempty"`
+	AcmeHttp               []*ACMEHTTPEndpoint `protobuf:"bytes,26,rep,name=acme_http,json=acmeHttp,proto3" json:"acme_http,omitempty"`
+	Random                 *RandomConfig       `protobuf:"bytes,27,opt,name=random,proto3" json:"random,omitempty"`
+	BandwidthUpBps         uint64              `protobuf:"varint,28,opt,name=bandwidth_up_bps,json=bandwidthUpBps,proto3" json:"bandwidth_up_bps,omitempty"`
+	BandwidthDownBps       uint64              `protobuf:"varint,29,opt,name=bandwidth_down_bps,json=bandwidthDownBps,proto3" json:"bandwidth_down_bps,omitempty"`
+	BrutalEnabled          bool                `protobuf:"varint,30,opt,name=brutal_enabled,json=brutalEnabled,proto3" json:"brutal_enabled,omitempty"`
+	ClientTcpBrutalEnabled bool                `protobuf:"varint,31,opt,name=client_tcp_brutal_enabled,json=clientTcpBrutalEnabled,proto3" json:"client_tcp_brutal_enabled,omitempty"`
+	Mux                    *MuxConfig          `protobuf:"bytes,32,opt,name=mux,proto3" json:"mux,omitempty"`
+	RefreshAddressesUnix   int64               `protobuf:"varint,35,opt,name=refresh_addresses_unix,json=refreshAddressesUnix,proto3" json:"refresh_addresses_unix,omitempty"`
+	ProxyNyanpassCompat    bool                `protobuf:"varint,33,opt,name=proxy_nyanpass_compat,json=proxyNyanpassCompat,proto3" json:"proxy_nyanpass_compat,omitempty"`
+	ReportGroupPublicIp    bool                `protobuf:"varint,34,opt,name=report_group_public_ip,json=reportGroupPublicIp,proto3" json:"report_group_public_ip,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
@@ -2943,6 +2965,13 @@ func (x *NodeConfig) ProtoReflect() protoreflect.Message {
 // Deprecated: Use NodeConfig.ProtoReflect.Descriptor instead.
 func (*NodeConfig) Descriptor() ([]byte, []int) {
 	return file_api_control_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *NodeConfig) GetSourceIp() string {
+	if x != nil {
+		return x.SourceIp
+	}
+	return ""
 }
 
 func (x *NodeConfig) GetEnabled() bool {
@@ -3113,6 +3142,21 @@ func (x *NodeConfig) GetIpRecovery() *IPRecoveryConfig {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in api/control.proto.
+func (x *NodeConfig) GetIpv6Recovery() *IPRecoveryConfig {
+	if x != nil {
+		return x.Ipv6Recovery
+	}
+	return nil
+}
+
+func (x *NodeConfig) GetIpv6Slots() []*IPRecoveryConfig {
+	if x != nil {
+		return x.Ipv6Slots
+	}
+	return nil
+}
+
 func (x *NodeConfig) GetTlsInbounds() []*SharedTLSInbound {
 	if x != nil {
 		return x.TlsInbounds
@@ -3214,6 +3258,8 @@ type IPRecoveryConfig struct {
 	ResetSequence    int64                  `protobuf:"varint,13,opt,name=reset_sequence,json=resetSequence,proto3" json:"reset_sequence,omitempty"`
 	BindingMode      string                 `protobuf:"bytes,14,opt,name=binding_mode,json=bindingMode,proto3" json:"binding_mode,omitempty"`
 	ProfileId        string                 `protobuf:"bytes,15,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	SourceIp         string                 `protobuf:"bytes,16,opt,name=source_ip,json=sourceIp,proto3" json:"source_ip,omitempty"`
+	Ordinal          int32                  `protobuf:"varint,17,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -3353,6 +3399,20 @@ func (x *IPRecoveryConfig) GetProfileId() string {
 	return ""
 }
 
+func (x *IPRecoveryConfig) GetSourceIp() string {
+	if x != nil {
+		return x.SourceIp
+	}
+	return ""
+}
+
+func (x *IPRecoveryConfig) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
 type IPRecoveryStatus struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	Generation        int64                  `protobuf:"varint,1,opt,name=generation,proto3" json:"generation,omitempty"`
@@ -3369,6 +3429,7 @@ type IPRecoveryStatus struct {
 	InstanceId        string                 `protobuf:"bytes,12,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	AccountId         string                 `protobuf:"bytes,13,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	RegionName        string                 `protobuf:"bytes,14,opt,name=region_name,json=regionName,proto3" json:"region_name,omitempty"`
+	Ordinal           int32                  `protobuf:"varint,15,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -3499,6 +3560,13 @@ func (x *IPRecoveryStatus) GetRegionName() string {
 		return x.RegionName
 	}
 	return ""
+}
+
+func (x *IPRecoveryStatus) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
 }
 
 type DDNSConfig struct {
@@ -4896,8 +4964,11 @@ const file_api_control_proto_rawDesc = "" +
 	"\rcharged_bytes\x18\b \x01(\x03R\fchargedBytes\">\n" +
 	"\tRuleUsage\x12\x17\n" +
 	"\arule_id\x18\x01 \x01(\x03R\x06ruleId\x12\x18\n" +
-	"\atraffic\x18\x02 \x01(\x03R\atraffic\"\xe0\t\n" +
-	"\fAgentMessage\x12-\n" +
+	"\atraffic\x18\x02 \x01(\x03R\atraffic\"\xf7\n" +
+	"\n" +
+	"\fAgentMessage\x12S\n" +
+	"\x14ipv6_recovery_status\x18\x1a \x01(\v2\x1d.nekopass.v1.IPRecoveryStatusB\x02\x18\x01R\x12ipv6RecoveryStatus\x12@\n" +
+	"\fipv6_reports\x18\x1b \x03(\v2\x1d.nekopass.v1.IPRecoveryStatusR\vipv6Reports\x12-\n" +
 	"\x12traffic_generation\x18\x15 \x01(\x03R\x11trafficGeneration\x126\n" +
 	"\x17update_digest_supported\x18\x16 \x01(\bR\x15updateDigestSupported\x12+\n" +
 	"\x11metering_instance\x18\x19 \x01(\tR\x10meteringInstance\x12(\n" +
@@ -5144,9 +5215,10 @@ const file_api_control_proto_rawDesc = "" +
 	"generation\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\xfd\f\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"\xa0\x0e\n" +
 	"\n" +
-	"NodeConfig\x12\x18\n" +
+	"NodeConfig\x12\x1b\n" +
+	"\tsource_ip\x18$ \x01(\tR\bsourceIp\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1f\n" +
 	"\vlisten_host\x18\x02 \x01(\tR\n" +
 	"listenHost\x12\x19\n" +
@@ -5174,7 +5246,10 @@ const file_api_control_proto_rawDesc = "" +
 	"\x18udp_idle_timeout_seconds\x18\x15 \x01(\x05R\x15udpIdleTimeoutSeconds\x12(\n" +
 	"\x10report_public_ip\x18\x16 \x01(\bR\x0ereportPublicIp\x12>\n" +
 	"\vip_recovery\x18\x17 \x01(\v2\x1d.nekopass.v1.IPRecoveryConfigR\n" +
-	"ipRecovery\x12@\n" +
+	"ipRecovery\x12F\n" +
+	"\ripv6_recovery\x18e \x01(\v2\x1d.nekopass.v1.IPRecoveryConfigB\x02\x18\x01R\fipv6Recovery\x12<\n" +
+	"\n" +
+	"ipv6_slots\x18f \x03(\v2\x1d.nekopass.v1.IPRecoveryConfigR\tipv6Slots\x12@\n" +
 	"\ftls_inbounds\x18\x18 \x03(\v2\x1d.nekopass.v1.SharedTLSInboundR\vtlsInbounds\x12(\n" +
 	"\x10tls_inbound_only\x18\x19 \x01(\bR\x0etlsInboundOnly\x12:\n" +
 	"\tacme_http\x18\x1a \x03(\v2\x1d.nekopass.v1.ACMEHTTPEndpointR\bacmeHttp\x121\n" +
@@ -5186,7 +5261,7 @@ const file_api_control_proto_rawDesc = "" +
 	"\x03mux\x18  \x01(\v2\x16.nekopass.v1.MuxConfigR\x03mux\x124\n" +
 	"\x16refresh_addresses_unix\x18# \x01(\x03R\x14refreshAddressesUnix\x122\n" +
 	"\x15proxy_nyanpass_compat\x18! \x01(\bR\x13proxyNyanpassCompat\x123\n" +
-	"\x16report_group_public_ip\x18\" \x01(\bR\x13reportGroupPublicIp\"\x98\x04\n" +
+	"\x16report_group_public_ip\x18\" \x01(\bR\x13reportGroupPublicIp\"\xcf\x04\n" +
 	"\x10IPRecoveryConfig\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1e\n" +
 	"\n" +
@@ -5210,7 +5285,9 @@ const file_api_control_proto_rawDesc = "" +
 	"\x0ereset_sequence\x18\r \x01(\x03R\rresetSequence\x12!\n" +
 	"\fbinding_mode\x18\x0e \x01(\tR\vbindingMode\x12\x1d\n" +
 	"\n" +
-	"profile_id\x18\x0f \x01(\tR\tprofileId\"\xd2\x03\n" +
+	"profile_id\x18\x0f \x01(\tR\tprofileId\x12\x1b\n" +
+	"\tsource_ip\x18\x10 \x01(\tR\bsourceIp\x12\x18\n" +
+	"\aordinal\x18\x11 \x01(\x05R\aordinal\"\xec\x03\n" +
 	"\x10IPRecoveryStatus\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x01 \x01(\x03R\n" +
@@ -5231,7 +5308,8 @@ const file_api_control_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\r \x01(\tR\taccountId\x12\x1f\n" +
 	"\vregion_name\x18\x0e \x01(\tR\n" +
-	"regionName\"\xc2\x04\n" +
+	"regionName\x12\x18\n" +
+	"\aordinal\x18\x0f \x01(\x05R\aordinal\"\xc2\x04\n" +
 	"\n" +
 	"DDNSConfig\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1e\n" +
@@ -5477,76 +5555,80 @@ var file_api_control_proto_goTypes = []any{
 }
 var file_api_control_proto_depIdxs = []int32{
 	3,  // 0: nekopass.v1.TrafficBatch.deltas:type_name -> nekopass.v1.TrafficDelta
-	9,  // 1: nekopass.v1.AgentMessage.usage:type_name -> nekopass.v1.Usage
-	10, // 2: nekopass.v1.AgentMessage.rule_usage:type_name -> nekopass.v1.RuleUsage
-	45, // 3: nekopass.v1.AgentMessage.probe:type_name -> nekopass.v1.Probe
-	39, // 4: nekopass.v1.AgentMessage.ddns_status:type_name -> nekopass.v1.DDNSStatus
-	31, // 5: nekopass.v1.AgentMessage.update_status:type_name -> nekopass.v1.UpdateStatus
-	12, // 6: nekopass.v1.AgentMessage.public_ip:type_name -> nekopass.v1.PublicIPStatus
-	34, // 7: nekopass.v1.AgentMessage.ip_recovery_status:type_name -> nekopass.v1.IPRecoveryStatus
-	27, // 8: nekopass.v1.AgentMessage.rule_diagnostic:type_name -> nekopass.v1.RuleDiagnosticResult
-	39, // 9: nekopass.v1.AgentMessage.ddns_reports:type_name -> nekopass.v1.DDNSStatus
-	38, // 10: nekopass.v1.AgentMessage.ddns_preview:type_name -> nekopass.v1.DDNSPreviewResult
-	42, // 11: nekopass.v1.Rule.tls:type_name -> nekopass.v1.TLSClientConfig
-	16, // 12: nekopass.v1.Rule.origin_tls:type_name -> nekopass.v1.OriginTLSConfig
-	15, // 13: nekopass.v1.Rule.egress_peers:type_name -> nekopass.v1.EgressPeer
-	40, // 14: nekopass.v1.Rule.random:type_name -> nekopass.v1.RandomConfig
-	20, // 15: nekopass.v1.Rule.congestion:type_name -> nekopass.v1.TunnelCongestion
-	21, // 16: nekopass.v1.Rule.mux:type_name -> nekopass.v1.MuxConfig
-	42, // 17: nekopass.v1.EgressPeer.tls:type_name -> nekopass.v1.TLSClientConfig
-	40, // 18: nekopass.v1.EgressPeer.random:type_name -> nekopass.v1.RandomConfig
-	20, // 19: nekopass.v1.EgressPeer.congestion:type_name -> nekopass.v1.TunnelCongestion
-	21, // 20: nekopass.v1.EgressPeer.mux:type_name -> nekopass.v1.MuxConfig
-	44, // 21: nekopass.v1.ACMEHTTPEndpoint.challenges:type_name -> nekopass.v1.ACMEChallenge
-	20, // 22: nekopass.v1.TunnelLink.congestion:type_name -> nekopass.v1.TunnelCongestion
-	13, // 23: nekopass.v1.ControlMessage.users:type_name -> nekopass.v1.UserPolicy
-	14, // 24: nekopass.v1.ControlMessage.rules:type_name -> nekopass.v1.Rule
-	32, // 25: nekopass.v1.ControlMessage.node:type_name -> nekopass.v1.NodeConfig
-	9,  // 26: nekopass.v1.ControlMessage.acknowledged_usage:type_name -> nekopass.v1.Usage
-	19, // 27: nekopass.v1.ControlMessage.tunnel_links:type_name -> nekopass.v1.TunnelLink
-	22, // 28: nekopass.v1.ControlMessage.egress_rules:type_name -> nekopass.v1.EgressRule
-	30, // 29: nekopass.v1.ControlMessage.update:type_name -> nekopass.v1.UpdateRequest
-	29, // 30: nekopass.v1.ControlMessage.state_restore:type_name -> nekopass.v1.StateRestore
-	24, // 31: nekopass.v1.ControlMessage.rule_diagnostic:type_name -> nekopass.v1.RuleDiagnosticTask
-	36, // 32: nekopass.v1.ControlMessage.ddns_preview:type_name -> nekopass.v1.DDNSPreview
-	0,  // 33: nekopass.v1.DiagnosticCheck.status:type_name -> nekopass.v1.DiagnosticStatus
-	25, // 34: nekopass.v1.DiagnosticCheck.ping_replies:type_name -> nekopass.v1.DiagnosticPingReply
-	26, // 35: nekopass.v1.RuleDiagnosticResult.ingress:type_name -> nekopass.v1.DiagnosticCheck
-	26, // 36: nekopass.v1.RuleDiagnosticResult.tunnel:type_name -> nekopass.v1.DiagnosticCheck
-	26, // 37: nekopass.v1.RuleDiagnosticResult.target:type_name -> nekopass.v1.DiagnosticCheck
-	28, // 38: nekopass.v1.StateRestore.users:type_name -> nekopass.v1.UserStateBaseline
-	10, // 39: nekopass.v1.StateRestore.rules:type_name -> nekopass.v1.RuleUsage
-	43, // 40: nekopass.v1.NodeConfig.tls:type_name -> nekopass.v1.TLSServerConfig
-	35, // 41: nekopass.v1.NodeConfig.ddns:type_name -> nekopass.v1.DDNSConfig
-	35, // 42: nekopass.v1.NodeConfig.ddns_tasks:type_name -> nekopass.v1.DDNSConfig
-	33, // 43: nekopass.v1.NodeConfig.ip_recovery:type_name -> nekopass.v1.IPRecoveryConfig
-	17, // 44: nekopass.v1.NodeConfig.tls_inbounds:type_name -> nekopass.v1.SharedTLSInbound
-	18, // 45: nekopass.v1.NodeConfig.acme_http:type_name -> nekopass.v1.ACMEHTTPEndpoint
-	40, // 46: nekopass.v1.NodeConfig.random:type_name -> nekopass.v1.RandomConfig
-	21, // 47: nekopass.v1.NodeConfig.mux:type_name -> nekopass.v1.MuxConfig
-	35, // 48: nekopass.v1.DDNSPreview.config:type_name -> nekopass.v1.DDNSConfig
-	37, // 49: nekopass.v1.DDNSPreviewResult.addresses:type_name -> nekopass.v1.DDNSAddress
-	41, // 50: nekopass.v1.TLSClientConfig.quic_padding:type_name -> nekopass.v1.QUICPaddingConfig
-	44, // 51: nekopass.v1.TLSServerConfig.challenges:type_name -> nekopass.v1.ACMEChallenge
-	41, // 52: nekopass.v1.TLSServerConfig.quic_padding:type_name -> nekopass.v1.QUICPaddingConfig
-	46, // 53: nekopass.v1.Probe.network_counters:type_name -> nekopass.v1.InterfaceTraffic
-	1,  // 54: nekopass.v1.Control.PairTerminal:input_type -> nekopass.v1.TerminalFrame
-	1,  // 55: nekopass.v1.Control.Terminal:input_type -> nekopass.v1.TerminalFrame
-	11, // 56: nekopass.v1.Control.Connect:input_type -> nekopass.v1.AgentMessage
-	7,  // 57: nekopass.v1.Control.ReportUninstall:input_type -> nekopass.v1.UninstallReport
-	2,  // 58: nekopass.v1.Control.ReportTraffic:input_type -> nekopass.v1.TrafficBatch
-	5,  // 59: nekopass.v1.Control.ClaimHandshake:input_type -> nekopass.v1.HandshakeClaim
-	1,  // 60: nekopass.v1.Control.PairTerminal:output_type -> nekopass.v1.TerminalFrame
-	1,  // 61: nekopass.v1.Control.Terminal:output_type -> nekopass.v1.TerminalFrame
-	23, // 62: nekopass.v1.Control.Connect:output_type -> nekopass.v1.ControlMessage
-	8,  // 63: nekopass.v1.Control.ReportUninstall:output_type -> nekopass.v1.UninstallResponse
-	4,  // 64: nekopass.v1.Control.ReportTraffic:output_type -> nekopass.v1.TrafficReceipt
-	6,  // 65: nekopass.v1.Control.ClaimHandshake:output_type -> nekopass.v1.HandshakeReceipt
-	60, // [60:66] is the sub-list for method output_type
-	54, // [54:60] is the sub-list for method input_type
-	54, // [54:54] is the sub-list for extension type_name
-	54, // [54:54] is the sub-list for extension extendee
-	0,  // [0:54] is the sub-list for field type_name
+	34, // 1: nekopass.v1.AgentMessage.ipv6_recovery_status:type_name -> nekopass.v1.IPRecoveryStatus
+	34, // 2: nekopass.v1.AgentMessage.ipv6_reports:type_name -> nekopass.v1.IPRecoveryStatus
+	9,  // 3: nekopass.v1.AgentMessage.usage:type_name -> nekopass.v1.Usage
+	10, // 4: nekopass.v1.AgentMessage.rule_usage:type_name -> nekopass.v1.RuleUsage
+	45, // 5: nekopass.v1.AgentMessage.probe:type_name -> nekopass.v1.Probe
+	39, // 6: nekopass.v1.AgentMessage.ddns_status:type_name -> nekopass.v1.DDNSStatus
+	31, // 7: nekopass.v1.AgentMessage.update_status:type_name -> nekopass.v1.UpdateStatus
+	12, // 8: nekopass.v1.AgentMessage.public_ip:type_name -> nekopass.v1.PublicIPStatus
+	34, // 9: nekopass.v1.AgentMessage.ip_recovery_status:type_name -> nekopass.v1.IPRecoveryStatus
+	27, // 10: nekopass.v1.AgentMessage.rule_diagnostic:type_name -> nekopass.v1.RuleDiagnosticResult
+	39, // 11: nekopass.v1.AgentMessage.ddns_reports:type_name -> nekopass.v1.DDNSStatus
+	38, // 12: nekopass.v1.AgentMessage.ddns_preview:type_name -> nekopass.v1.DDNSPreviewResult
+	42, // 13: nekopass.v1.Rule.tls:type_name -> nekopass.v1.TLSClientConfig
+	16, // 14: nekopass.v1.Rule.origin_tls:type_name -> nekopass.v1.OriginTLSConfig
+	15, // 15: nekopass.v1.Rule.egress_peers:type_name -> nekopass.v1.EgressPeer
+	40, // 16: nekopass.v1.Rule.random:type_name -> nekopass.v1.RandomConfig
+	20, // 17: nekopass.v1.Rule.congestion:type_name -> nekopass.v1.TunnelCongestion
+	21, // 18: nekopass.v1.Rule.mux:type_name -> nekopass.v1.MuxConfig
+	42, // 19: nekopass.v1.EgressPeer.tls:type_name -> nekopass.v1.TLSClientConfig
+	40, // 20: nekopass.v1.EgressPeer.random:type_name -> nekopass.v1.RandomConfig
+	20, // 21: nekopass.v1.EgressPeer.congestion:type_name -> nekopass.v1.TunnelCongestion
+	21, // 22: nekopass.v1.EgressPeer.mux:type_name -> nekopass.v1.MuxConfig
+	44, // 23: nekopass.v1.ACMEHTTPEndpoint.challenges:type_name -> nekopass.v1.ACMEChallenge
+	20, // 24: nekopass.v1.TunnelLink.congestion:type_name -> nekopass.v1.TunnelCongestion
+	13, // 25: nekopass.v1.ControlMessage.users:type_name -> nekopass.v1.UserPolicy
+	14, // 26: nekopass.v1.ControlMessage.rules:type_name -> nekopass.v1.Rule
+	32, // 27: nekopass.v1.ControlMessage.node:type_name -> nekopass.v1.NodeConfig
+	9,  // 28: nekopass.v1.ControlMessage.acknowledged_usage:type_name -> nekopass.v1.Usage
+	19, // 29: nekopass.v1.ControlMessage.tunnel_links:type_name -> nekopass.v1.TunnelLink
+	22, // 30: nekopass.v1.ControlMessage.egress_rules:type_name -> nekopass.v1.EgressRule
+	30, // 31: nekopass.v1.ControlMessage.update:type_name -> nekopass.v1.UpdateRequest
+	29, // 32: nekopass.v1.ControlMessage.state_restore:type_name -> nekopass.v1.StateRestore
+	24, // 33: nekopass.v1.ControlMessage.rule_diagnostic:type_name -> nekopass.v1.RuleDiagnosticTask
+	36, // 34: nekopass.v1.ControlMessage.ddns_preview:type_name -> nekopass.v1.DDNSPreview
+	0,  // 35: nekopass.v1.DiagnosticCheck.status:type_name -> nekopass.v1.DiagnosticStatus
+	25, // 36: nekopass.v1.DiagnosticCheck.ping_replies:type_name -> nekopass.v1.DiagnosticPingReply
+	26, // 37: nekopass.v1.RuleDiagnosticResult.ingress:type_name -> nekopass.v1.DiagnosticCheck
+	26, // 38: nekopass.v1.RuleDiagnosticResult.tunnel:type_name -> nekopass.v1.DiagnosticCheck
+	26, // 39: nekopass.v1.RuleDiagnosticResult.target:type_name -> nekopass.v1.DiagnosticCheck
+	28, // 40: nekopass.v1.StateRestore.users:type_name -> nekopass.v1.UserStateBaseline
+	10, // 41: nekopass.v1.StateRestore.rules:type_name -> nekopass.v1.RuleUsage
+	43, // 42: nekopass.v1.NodeConfig.tls:type_name -> nekopass.v1.TLSServerConfig
+	35, // 43: nekopass.v1.NodeConfig.ddns:type_name -> nekopass.v1.DDNSConfig
+	35, // 44: nekopass.v1.NodeConfig.ddns_tasks:type_name -> nekopass.v1.DDNSConfig
+	33, // 45: nekopass.v1.NodeConfig.ip_recovery:type_name -> nekopass.v1.IPRecoveryConfig
+	33, // 46: nekopass.v1.NodeConfig.ipv6_recovery:type_name -> nekopass.v1.IPRecoveryConfig
+	33, // 47: nekopass.v1.NodeConfig.ipv6_slots:type_name -> nekopass.v1.IPRecoveryConfig
+	17, // 48: nekopass.v1.NodeConfig.tls_inbounds:type_name -> nekopass.v1.SharedTLSInbound
+	18, // 49: nekopass.v1.NodeConfig.acme_http:type_name -> nekopass.v1.ACMEHTTPEndpoint
+	40, // 50: nekopass.v1.NodeConfig.random:type_name -> nekopass.v1.RandomConfig
+	21, // 51: nekopass.v1.NodeConfig.mux:type_name -> nekopass.v1.MuxConfig
+	35, // 52: nekopass.v1.DDNSPreview.config:type_name -> nekopass.v1.DDNSConfig
+	37, // 53: nekopass.v1.DDNSPreviewResult.addresses:type_name -> nekopass.v1.DDNSAddress
+	41, // 54: nekopass.v1.TLSClientConfig.quic_padding:type_name -> nekopass.v1.QUICPaddingConfig
+	44, // 55: nekopass.v1.TLSServerConfig.challenges:type_name -> nekopass.v1.ACMEChallenge
+	41, // 56: nekopass.v1.TLSServerConfig.quic_padding:type_name -> nekopass.v1.QUICPaddingConfig
+	46, // 57: nekopass.v1.Probe.network_counters:type_name -> nekopass.v1.InterfaceTraffic
+	1,  // 58: nekopass.v1.Control.PairTerminal:input_type -> nekopass.v1.TerminalFrame
+	1,  // 59: nekopass.v1.Control.Terminal:input_type -> nekopass.v1.TerminalFrame
+	11, // 60: nekopass.v1.Control.Connect:input_type -> nekopass.v1.AgentMessage
+	7,  // 61: nekopass.v1.Control.ReportUninstall:input_type -> nekopass.v1.UninstallReport
+	2,  // 62: nekopass.v1.Control.ReportTraffic:input_type -> nekopass.v1.TrafficBatch
+	5,  // 63: nekopass.v1.Control.ClaimHandshake:input_type -> nekopass.v1.HandshakeClaim
+	1,  // 64: nekopass.v1.Control.PairTerminal:output_type -> nekopass.v1.TerminalFrame
+	1,  // 65: nekopass.v1.Control.Terminal:output_type -> nekopass.v1.TerminalFrame
+	23, // 66: nekopass.v1.Control.Connect:output_type -> nekopass.v1.ControlMessage
+	8,  // 67: nekopass.v1.Control.ReportUninstall:output_type -> nekopass.v1.UninstallResponse
+	4,  // 68: nekopass.v1.Control.ReportTraffic:output_type -> nekopass.v1.TrafficReceipt
+	6,  // 69: nekopass.v1.Control.ClaimHandshake:output_type -> nekopass.v1.HandshakeReceipt
+	64, // [64:70] is the sub-list for method output_type
+	58, // [58:64] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_api_control_proto_init() }

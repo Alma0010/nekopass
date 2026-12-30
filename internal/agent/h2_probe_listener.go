@@ -130,7 +130,7 @@ func (l *camouflageTLSListener) reservePending() bool {
 func (l *camouflageTLSListener) acceptLoop() {
 	defer l.wg.Done()
 	for {
-		raw, e := l.Listener.Accept()
+		raw, e := acceptForward(l.ctx,l.Listener)
 		if e != nil {
 			l.cancel()
 			return

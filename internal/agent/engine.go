@@ -99,6 +99,7 @@ type Engine struct {
 	uninstallDirectory string
 	uninstallTicket    string
 	uninstallWrittenAt time.Time
+	v6Probes           map[int32]*v6Probe
 	ddnsTasks          map[int64]*ddnsTask
 	ddnsPreviewRunning atomic.Bool
 }
@@ -161,6 +162,7 @@ func (e *Engine) applyForwarding(c *pb.ControlMessage) error {
 		e.brutalBudget.SetRate(c.Node.BandwidthUpBps)
 		e.maxConnections.Store(c.Node.MaxConnections)
 		e.configureIPRecovery(c.Node.IpRecovery)
+		e.configureV6(c.Node.Ipv6Slots)
 		e.configureDDNS(c.Node.Ddns)
 		e.configureTasks(c.Node.DdnsTasks)
 		e.configurePublicIP(c.Node.ReportGroupPublicIp || (c.Node.ReportPublicIp && !c.Node.Ddns.GetEnabled() && len(e.ddnsTasks) == 0))
@@ -172,6 +174,7 @@ func (e *Engine) applyForwarding(c *pb.ControlMessage) error {
 		}
 	} else {
 		e.configureIPRecovery(nil)
+		e.configureV6(nil)
 		e.configureDDNS(nil)
 		e.configureTasks(nil)
 		e.configurePublicIP(false)
@@ -257,7 +260,7 @@ func (e *Engine) applyForwarding(c *pb.ControlMessage) error {
 func (e *Engine) accept(l *listener, a *Account) {
 	defer e.wg.Done()
 	for {
-		c, err := l.ln.Accept()
+		c, err := acceptForward(l.ctx, l.ln)
 		if err != nil {
 			return
 		}
@@ -505,6 +508,11 @@ func (e *Engine) Report() (*pb.AgentMessage, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	r := &pb.AgentMessage{ProtocolVersion: pb.CurrentVersion, AgentVersion: release.Version, UpdateSupported: e.updateDirectory != "", UpdateDigestSupported: e.updateDigestSupported, UpdateDownloadBaseSupported: e.updateDirectory != "" && e.updateDownloadBaseSupported, InstanceId: e.uninstallInstance, UninstallSupported: e.uninstallDirectory != "", UpdateStatus: e.readUpdateStatus(), AcmeAck: e.acmeAck.Load(), Probe: e.probe.Load(), AppliedRevision: e.revision, Error: e.syncError, ActiveConnections: e.connections.Load(), DdnsStatus: e.ddnsStatus.Load(), PublicIp: e.publicIP.Load(), IpRecoveryStatus: e.ipRecoveryStatus.Load()}
+	for _, probe := range e.v6Probes {
+		if probe.status != nil {
+			r.Ipv6Reports = append(r.Ipv6Reports, probe.status)
+		}
+	}
 	for _, t := range e.ddnsTasks {
 		if t.status != nil {
 			r.DdnsReports = append(r.DdnsReports, t.status)
@@ -519,6 +527,7 @@ func (e *Engine) Close() {
 		return
 	}
 	e.closed = true
+	e.configureV6(nil)
 	if e.ipRecoveryCancel != nil {
 		e.ipRecoveryCancel()
 		e.ipRecoveryCancel = nil

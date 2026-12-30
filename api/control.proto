@@ -46,6 +46,8 @@ message Usage {
 }
 message RuleUsage { int64 rule_id = 1; int64 traffic = 2; }
 message AgentMessage {
+ IPRecoveryStatus ipv6_recovery_status = 26 [deprecated=true];
+ repeated IPRecoveryStatus ipv6_reports = 27;
   int64 traffic_generation = 21;
   bool update_digest_supported = 22;
   string metering_instance = 25;
@@ -250,6 +252,7 @@ message UpdateRequest { int64 generation = 1; string version = 2; string downloa
 message UpdateStatus { int64 generation = 1; string version = 2; string state = 3; string error = 4; }
 
 message NodeConfig {
+ string source_ip = 36;
  bool enabled = 1;
  string listen_host = 2;
  int32 port_min = 3;
@@ -274,6 +277,8 @@ message NodeConfig {
  int32 udp_idle_timeout_seconds = 21;
  bool report_public_ip = 22;
  IPRecoveryConfig ip_recovery = 23;
+ IPRecoveryConfig ipv6_recovery = 101 [deprecated=true];
+ repeated IPRecoveryConfig ipv6_slots = 102;
  repeated SharedTLSInbound tls_inbounds = 24;
  bool tls_inbound_only = 25;
  repeated ACMEHTTPEndpoint acme_http = 26;
@@ -304,6 +309,8 @@ message IPRecoveryConfig {
  int64 reset_sequence = 13;
  string binding_mode = 14;
  string profile_id = 15;
+ string source_ip = 16;
+ int32 ordinal = 17;
 }
 message IPRecoveryStatus {
  int64 generation = 1;
@@ -320,6 +327,7 @@ message IPRecoveryStatus {
  string instance_id = 12;
  string account_id = 13;
  string region_name = 14;
+ int32 ordinal = 15;
 }
 
 message DDNSConfig {
